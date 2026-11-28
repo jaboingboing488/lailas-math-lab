@@ -377,6 +377,12 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 @keyframes cfall{from{transform:translateY(-20px) rotate(0)}to{transform:translateY(105vh) rotate(540deg)}}}
 @media (prefers-reduced-motion:reduce){.confetti{display:none}}
 :root.hw{--spark:rgba(255,140,40,.65);--hero1:#7A2A00;--hero2:#2A0F4A}
+.xmascard{background:linear-gradient(135deg,var(--card),var(--card2));box-shadow:inset 0 0 0 2px #C8243A,var(--shadow)}
+:root.xmas .hero{box-shadow:inset 0 0 0 2px #E3B94F,inset 0 0 0 5px rgba(31,122,70,.85),var(--shadow)}
+.xlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.xlist div{border-radius:12px;padding:8px 10px;background:var(--card2)}
+.xlist div.on{box-shadow:inset 0 0 0 2px #1F8A4C}
+.xlist b{display:block}.xlist small{opacity:.75}
 :root.hw .hero{box-shadow:inset 0 0 0 2px rgba(255,140,40,.7),var(--shadow)}
 </style>
 </head><body>
@@ -753,6 +759,15 @@ async function backfillHistory(){
     if(!QUIET_VIEWS.includes(S.view))render();
   }catch(e){}
 }
+/* send up anything this computer is holding that the shared database does not have: waiting sessions, and recent ones that got stranded */
+function uploadMissing(snap){
+  const there=new Set(snap.docs.map(d=>d.id));
+  const floor=snap.docs.length<1000?0:Math.min(...snap.docs.map(d=>cleanNum(d.data().ts)));
+  const mine=new Map([...histMap.values(),...store.get('lmath.sessions',[])].map(s=>[s.id,s]));
+  const recent=Date.now()-60*86400000;
+  mine.forEach(s=>{if(!there.has(s.id)&&s.ts>floor&&(pending.has(s.id)||s.ts>recent)){pending.add(s.id);pushSession(s)}});
+  saveLocalCopy();
+}
 async function initDb(){
   HC.db=await hcOpen();
   if(HC.db){
@@ -763,20 +778,23 @@ async function initDb(){
   if(!db){S.sync='local';render();return}
   try{
     initProfileSync();
-    const have=HC.db&&store.get('lmath.histFull',0)&&histMap.size;
-    const since=have?Math.max(0,Math.max(...[...histMap.values()].map(s=>s.ts))-3*86400000):0;
-    let first=true;
-    db.recent(since,snap=>{
+    /* The whole history is checked on every launch. Asking only for sessions newer than the newest one here missed
+       practice that another computer uploaded late, so stars (and the prizes they open) disagreed between homes. */
+    let first=true,checked=false;
+    db.recent(0,snap=>{
       S.sync='live';
       const got=snap.docs.map(d=>cleanSession(d.id,d.data())).filter(Boolean);
-      got.forEach(s=>{histMap.set(s.id,s);pending.delete(s.id)});hcPut(got);
+      got.forEach(s=>histMap.set(s.id,s));
+      /* a session only stops waiting once the shared database really has it */
+      snap.docs.forEach(d=>{if(!(d.metadata&&d.metadata.hasPendingWrites))pending.delete(d.id)});
+      hcPut(got);
       syncDbSessions();
       refreshSessions();saveLocalCopy();
-      store.get('lmath.sessions',[]).filter(s=>pending.has(s.id)&&!histMap.has(s.id)).forEach(pushSession);
+      if(!checked&&!(snap.metadata&&snap.metadata.fromCache)){checked=true;uploadMissing(snap)}
       if(!QUIET_VIEWS.includes(S.view))render();
       if(first){
         first=false;
-        if(!have){if(snap.docs.length<1000)store.set('lmath.histFull',1);else if(db.older)backfillHistory()}
+        if(!(HC.db&&store.get('lmath.histFull',0))){if(snap.docs.length<1000)store.set('lmath.histFull',1);else if(db.older)backfillHistory()}
       }
     },()=>{S.sync='local';render()});
   }catch(e){S.sync='local';render()}
@@ -875,8 +893,11 @@ function stats(){
   let streak=0,k=dayKey(Date.now());
   if(!days.has(k))k=keyAdd(k,-1);
   while(days.has(k)){streak++;k=keyAdd(k,-1)}
+  /* the longest run she has ever had: streak prizes are earned once and kept */
+  let best=0,len=0,prev='';
+  [...days].sort().forEach(d=>{len=prev&&keyAdd(prev,1)===d?len+1:1;prev=d;if(len>best)best=len});
   const items=mathSess().flatMap(s=>(s.items||[]).map(i=>Object.assign({ts:s.ts,mode:s.mode},i)));
-  return{stars,streak,items,sessions:ss.length};
+  return{stars,streak,best,items,sessions:ss.length};
 }
 function typeAcc(items,limit){
   const m={};TYPE_KEYS.forEach(k=>m[k]={n:0,c:0});
@@ -898,8 +919,8 @@ function badges(st){
   const perfect=mathSess().some(s=>s.mode!=='exam'&&s.total===10&&s.correct===10&&(s.items||[]).every(i=>i.ok&&!i.h));
   return[
     {l:'M',n:'First Kick',d:'Finish your first session',on:st.sessions>=1},
-    {l:'A',n:'Hat Trick',d:'Practice 3 days in a row',on:st.streak>=3},
-    {l:'T',n:'Week Warrior',d:'Practice 7 days in a row',on:st.streak>=7},
+    {l:'A',n:'Hat Trick',d:'Practice 3 days in a row',on:st.best>=3},
+    {l:'T',n:'Week Warrior',d:'Practice 7 days in a row',on:st.best>=7},
     {l:'H',n:'Borrow Boss',d:'Get 20 regrouping problems right',on:regOk>=20},
     {l:'S',n:'Zero Hero',d:'Get 8 across-zeros problems right',on:zeroOk>=8},
     {l:'T',n:'Match Ready',d:'Score 85% or more on 3 exams',on:big>=3},
@@ -1041,10 +1062,11 @@ const TRACKS=[
   {k:'sch',n:'Scholar',c:'#8E5CFF',unit:'school stars'}
 ];
 const trackVals=()=>({math:sumStars(mathSess()),spell:sumStars(spellSess()),es:sumStars(esSess()),geo:sumStars(geoSess()),sch:schoolStars()});
-function prizeEnv(){return{stars:stats().stars,school:schoolStars(),tv:trackVals(),inf:nflInfo(nflSess()),memo:{}}}
+function prizeEnv(){return{stars:stats().stars,school:schoolStars(),tv:trackVals(),inf:nflInfo(nflSess()),xs:xmasStars(),memo:{}}}
 const reqKey=x=>typeof x.r==='string'?x.r:typeof x.at==='string'?x.at:null;
 function prizeUnlocked(x,env){
   if(x.gift)return giftHas();
+  if(x.xmas)return env.xs>=x.xmas;
   if(x.tr)return env.tv[x.tr]>=x.at;
   if(x.nfl)return nflHas(x.id,env.inf);
   if(x.u)return extraHas(x.id);
@@ -1053,6 +1075,7 @@ function prizeUnlocked(x,env){
   return(x.school?env.school:env.stars)>=x.at;
 }
 function lockText(x,env){
+  if(x.xmas)return`Christmas prize: ${Math.min(env.xs,x.xmas)} of ${x.xmas} Christmas stars`;
   if(x.tr){const T=TRACKS.find(t=>t.k===x.tr);return`${T.n} prize: ${Math.min(env.tv[x.tr],x.at)} of ${x.at} ${T.unit}`}
   if(x.nfl)return`Football Club prize: ${x.nfl}`;
   if(x.u)return`Prize: ${x.u}`;
@@ -1062,12 +1085,12 @@ function lockText(x,env){
 }
 /* every prize she can win: closet things and room things (not seasonal costumes, the empty choices, or the make-your-own poster) */
 function prizeList(){
-  const out=ITEMS.filter(x=>!x.season&&!x.gift).map(x=>({key:'c:'+x.id,x,name:x.name,kind:'closet'}));
-  ROOM_G.forEach(g=>g.dup||g.opts.forEach(o=>{if(o.id==='none'||o.id==='mine')return;out.push({key:'r:'+g.k+':'+o.id,x:o,name:o.name+' ('+g.label.toLowerCase()+')',kind:'room',g})}));
+  const out=ITEMS.filter(x=>!x.season&&!x.gift&&!x.xmas).map(x=>({key:'c:'+x.id,x,name:x.name,kind:'closet'}));
+  ROOM_G.forEach(g=>g.dup||g.opts.forEach(o=>{if(o.id==='none'||o.id==='mine'||o.xmas)return;out.push({key:'r:'+g.k+':'+o.id,x:o,name:o.name+' ('+g.label.toLowerCase()+')',kind:'room',g})}));
   return out;
 }
-function prizeSnap(){const env=prizeEnv();return new Set(prizeList().filter(p=>prizeUnlocked(p.x,env)).map(p=>p.key))}
-function prizeNew(snap){const env=prizeEnv();return prizeList().filter(p=>!snap.has(p.key)&&prizeUnlocked(p.x,env)).map(p=>p.name)}
+function prizeSnap(){const env=prizeEnv();return new Set(prizeList().concat(xmasList()).filter(p=>prizeUnlocked(p.x,env)).map(p=>p.key))}
+function prizeNew(snap){const env=prizeEnv();return prizeList().concat(xmasList()).filter(p=>!snap.has(p.key)&&prizeUnlocked(p.x,env)).map(p=>p.name)}
 
 /* ---------- run setup ---------- */
 const PRIOR={sub2:3,sub3o:3,sub3t:3,sub3b:3,subz:3,sub32:3,add3:1,word:1.5,miss:1.5,mulA:2,mulB:2,mulC:2,mulD:2,mul10:2,mulE:2,mulmiss:1.5,mulword:1.5,divA:2.5,divB:2.5,divC:2.5,divD:2.5,divmiss:1.5,divword:1.5};
@@ -2473,7 +2496,7 @@ function homeView(){
     <div class="stats"><div class="stat"><b class="num">${st.stars}</b><span>stars</span></div><div class="stat"><b class="num">${st.streak}</b><span>day streak</span></div><div class="stat"><b class="num">${S.sessions.length}</b><span>sessions</span></div></div>
     <div class="journey">${journeySvg(st.stars)}<p>${nextTxt}</p></div></section>
   ${bdayCountdown()}
-  ${halloween()?halloweenCard():''}
+  ${halloween()?halloweenCard():''}${xmas()?xmasCard():''}
   ${playbookHtml()}
   ${affirmHtml()}
   ${homeReview()}
@@ -3591,7 +3614,13 @@ function esAct(a,v){
 
 /* ===== my room: a bedroom to decorate (look editor lives in the closet) ===== */
 ICON.closet='<svg viewBox="0 0 24 24"><path d="M3 5v14M21 19v-6a3 3 0 0 0-3-3H11v5H3M3 16h18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="7" cy="11.5" r="2" fill="currentColor"/></svg>';
-const spMastered=()=>{const w=wordStats();return allWords().filter(x=>wordLevel(w[x])==='m').length};
+/* words that have EVER been mastered (two clean tries in a row). A later miss never takes a prize back. */
+const spMastered=()=>{
+  const run={},got=new Set(),w=wordStats();
+  spellSess().slice().sort((a,b)=>a.ts-b.ts).forEach(s=>(s.items||[]).forEach(i=>{if(!i.w)return;run[i.w]=i.ok&&!i.h?(run[i.w]||0)+1:0;if(run[i.w]>=2)got.add(i.w)}));
+  Object.keys(w).forEach(x=>{if(wordLevel(w[x])==='m')got.add(x)});
+  return got.size;
+};
 const REQ={
   soc1:['Play a soccer game',()=>socSess().length>=1],
   nfl1:['Play an American Football game',()=>nflSess().length>=1],
@@ -3819,6 +3848,7 @@ function roomSvg(R,av,LAYS){
     g+=e;
   }
   if(halloween())g+=addL('wall',hwBack());
+  if(xmas()){if(LAYS)LAYS.xmas=1;else g+=xmasTrim()}
   /* window, view, curtains */
   const vw=R.view,WX=160,WW=84,WM=WX+WW/2;
   let view=`<rect x="${WX}" y="34" width="${WW}" height="90" fill="${vw==='day'?'url(#skyd)':vw==='sunset'?'url(#skys)':vw==='night'?'#1B2250':'#E4EEF6'}"/>`;
@@ -3838,7 +3868,7 @@ function roomSvg(R,av,LAYS){
   if(R.walldeco.includes('lights')){if(LAYS)LAYS.lights=1;else{const sw=[];for(let k=0;k<5;k++){const a=-124+k*120.8,b=a+120.8;sw.push(`${k?'':'M'+a+' 10'}Q${a+60.4} 40 ${b} 10`)}deco+=`<path d="${sw.join('')}" stroke="#6B5A3A" stroke-width="1.2" fill="none"/>`+Array.from({length:25},(_,i)=>{const k=Math.floor(i/5),t=(i%5+.5)/5,x=-124+k*120.8+t*120.8,y=10+30*t*(1-t)*2;return`<circle cx="${x.toFixed(1)}" cy="${(y+3).toFixed(1)}" r="3" fill="${['#FFD24D','#FF7BAF','#8FA6F0','#7CCB8A'][i%4]}"/>`}).join('')}}
   if(R.walldeco.includes('clock'))deco+=`<circle cx="80" cy="100" r="11" fill="#fff" stroke="#8A6B4A" stroke-width="3"/><path d="M80 100V92M80 100L85 102" stroke="#2A1630" stroke-width="2" stroke-linecap="round"/>`;
   if(R.walldeco.includes('pennants'))deco+=`<path d="M336 100Q406 118 478 100" stroke="#6B5A3A" fill="none"/>`+[344,366,388,410,432,454].map((x,i)=>`<path d="M${x} ${106+Math.sin(i)*3}l9 0l-4.5 14Z" fill="${['#B8283A','#E3B94F','#2B4590','#2E8A4F','#B8283A','#E3B94F'][i]}"/>`).join('');
-  deco+=decoExtra(R)+decoExtra2(R);
+  deco+=decoExtra(R)+decoExtra2(R)+xmasDeco(R);
   g+=I('wall','walls',deco);
   g+=addL('wall',roomCal());
   const hk=R.hook,oc=OUTFIT[av.outfit]||OUTFIT[0];
@@ -3871,7 +3901,7 @@ function roomSvg(R,av,LAYS){
   if(list.includes('music'))dtop+=`<rect x="60" y="128" width="16" height="12" rx="2" fill="#8E5CFF"/><circle cx="68" cy="128" r="4" fill="#FFD24D"/><rect x="58" y="140" width="20" height="12" rx="2" fill="#6B4FB5"/>`;
   if(list.includes('plantd'))dtop+=`<rect x="80" y="140" width="12" height="12" rx="2" fill="#C8643A"/><path d="M86 140Q80 128 76 130M86 140Q86 124 86 122M86 140Q92 128 96 130" stroke="#2E8A4F" stroke-width="3" fill="none" stroke-linecap="round"/>`;
   if(list.includes('cup'))dtop+=`<g transform="translate(46 152)"><path d="M-8-22H8V-14Q8-8 0-6Q-8-8-8-14Z" fill="#E3B94F" stroke="#A8741A"/><path d="M-8-19H-12Q-12-12-7-12M8-19H12Q12-12 7-12" fill="none" stroke="#A8741A" stroke-width="1.6"/><rect x="-2" y="-6" width="4" height="4" fill="#C8955E"/><rect x="-7" y="-2" width="14" height="2" fill="#6B3E1E"/></g>`;
-  dtop+=dtopExtra(list)+dtopExtra2(list);
+  dtop+=dtopExtra(list)+dtopExtra2(list)+xmasTop(list);
   return dtop};
   const dtop=dtopOf(R.dtop);
   g+=`<ellipse cx="56" cy="222" rx="60" ry="6" fill="#000" opacity=".17"/>`;
@@ -3905,6 +3935,7 @@ function roomSvg(R,av,LAYS){
   if(R.floorx.includes('ball')&&!m3('ball',132,288))g+=I('flr','floor',`<g transform="translate(132 288)"><circle r="9" fill="#fff" stroke="#222" stroke-width="1.4"/><polygon points="0,-3.6 3.4,-1.1 2.1,2.9 -2.1,2.9 -3.4,-1.1" fill="#222"/></g>`);
   if(R.floorx.includes('beanbag')&&!m3('beanbag',429,286))g+=I('flr','floor',`<g transform="translate(60 0)"><path d="M340 286Q336 252 366 244Q396 252 398 286Z" fill="${accent}"/><path d="M356 250Q366 258 376 250" stroke="rgba(0,0,0,.2)" stroke-width="2" fill="none"/></g>`);
   g+=I('flr','floor',floorExtra(R)+floorExtra2(R));
+  for(const f of XFLOOR)if(R.floorx.includes(f.id)&&!m3(f.id,f.x,f.y))g+=I('flr','floor',`<g transform="translate(${f.x} ${f.y})">${f.art}</g>`);
   const LB3=['basket','hamperp','hamperstar','net'];
   const lbOf=id=>{let lb='';
   if(id==='basket')lb=`<path d="M310 244H346L342 284H314Z" fill="#C8955E"/><path d="M312 256H344M313 268H343" stroke="#A8763F" stroke-width="2"/><path d="M314 244Q324 232 332 244Q340 234 346 244Z" fill="${accent}"/>`;
@@ -3957,7 +3988,7 @@ function roomPanel(area,R,ctx){
     const btn=o=>{const un=ctx.has(o),on=cur.includes(o.id);
       const why=un?(on?(g.multi||g.k==='poster'?'In your room. Tap to remove.':'In your room'):'Tap to use'):lockText(o,ctx.env);
       return`<button class="item ${on?'on':''} ${un?'':'lock'}" ${un?'':'disabled'} data-act="room" data-k="${g.k}" data-v="${o.id}"><b>${o.sw?`<span class="sw" style="background:${o.sw}"></span>`:''}${esc(o.name)}</b><small>${esc(why)}</small></button>`};
-    return`<div class="sect">${g.label}</div>${head}<section class="items">${g.opts.map(btn).join('')}</section>`;
+    return`<div class="sect">${g.label}</div>${head}<section class="items">${g.opts.filter(o=>!o.xmas||xmas()||ctx.has(o)||cur.includes(o.id)).map(btn).join('')}</section>`;
   }).join('');
   return out;
 }
@@ -3972,9 +4003,9 @@ function closetView(){
 
 /* ===== interests: more things to earn. Everything is meant to take real practice. ===== */
 Object.assign(REQ,{
-  streak3:['Practice 3 days in a row',()=>stats().streak>=3],
-  streak7:['Practice 7 days in a row',()=>stats().streak>=7],
-  streak14:['Practice 14 days in a row',()=>stats().streak>=14],
+  streak3:['Practice 3 days in a row',()=>stats().best>=3],
+  streak7:['Practice 7 days in a row',()=>stats().best>=7],
+  streak14:['Practice 14 days in a row',()=>stats().best>=14],
   math10:['Finish 10 math sessions',()=>mathSess().length>=10],
   math25:['Finish 25 math sessions',()=>mathSess().length>=25],
   sp25:['Master 25 spelling words',()=>spMastered()>=25],
@@ -3982,8 +4013,8 @@ Object.assign(REQ,{
   geo25:['Master 25 state capitals',()=>geoInfo().st.length>=25],
   exam1:['Finish a practice exam',()=>S.sessions.some(s=>s.mode==='exam')],
   exam85:['Score 85% or more on a practice exam',()=>S.sessions.some(s=>s.mode==='exam'&&pct(s)>=85)],
-  streak10:['Practice 10 days in a row',()=>stats().streak>=10],
-  streak21:['Practice 21 days in a row',()=>stats().streak>=21],
+  streak10:['Practice 10 days in a row',()=>stats().best>=10],
+  streak21:['Practice 21 days in a row',()=>stats().best>=21],
   math20:['Finish 20 math sessions',()=>mathSess().length>=20],
   math50:['Finish 50 math sessions',()=>mathSess().length>=50],
   sp40:['Master 40 spelling words',()=>spMastered()>=40],
@@ -4110,6 +4141,7 @@ function floorExtra(R){
 const TX='font-family:Inter,system-ui,sans-serif';
 /* patterns for sheets and curtains (b = the second color, a = the first) */
 const PATX=(b,a)=>({
+  candy:`<path d="M-3 10L10-3M4 17L17 4M-1 1L1-1M13 15L15 13" stroke="${b}" stroke-width="4.4"/>`,
   zigzag:`<path d="M0 10L3.5 4L7 10L10.5 4L14 10" stroke="${b}" stroke-width="2" fill="none"/>`,
   waves:`<path d="M0 8Q3.5 2 7 8T14 8" stroke="${b}" stroke-width="2" fill="none"/>`,
   diamonds:`<path d="M7 1L13 7L7 13L1 7Z" fill="${b}"/>`,
@@ -4312,8 +4344,8 @@ function closetPanel(){
   const it=x=>{const un=prizeUnlocked(x,env),on=x.slot==='extra'?av.extra.includes(x.id):av[x.slot]===x.id;
     return`<button class="item ${on?'on':''} ${un?'':'lock'}" ${un?'':'disabled'} data-act="av" data-k="item" data-v="${x.id}"><span class="th">${itemThumb(x)}</span><span class="tx"><b>${x.tr?`<i class="td" style="background:${TRC[x.tr]}"></i>`:''}${esc(x.name)}</b><small>${un?(on?'Wearing it':'Tap to wear'):esc(lockText(x,env))}</small></span></button>`};
   const slots=[['top','Shirts'],['head','Hats'],['extra','Extras']];
-  const vis=x=>{const worn=[av.top,av.head,...av.extra].includes(x.id);return(!x.season||halloween()||worn)&&(!x.gift||giftHas()||worn)};
-  const list=ITEMS.filter(x=>x.slot===tab&&vis(x)),sorted=[...list.filter(x=>prizeUnlocked(x,env)),...list.filter(x=>!prizeUnlocked(x,env))];
+  const vis=x=>{const worn=[av.top,av.head,...av.extra].includes(x.id);return(!x.season||halloween()||worn)&&(!x.gift||giftHas()||worn)&&(!x.xmas||xmas()||worn||prizeUnlocked(x,env))};
+  const list=ITEMS.filter(x=>x.slot===tab&&vis(x)),rest=list.filter(x=>!(x.xmas&&xmas())),sorted=[...list.filter(x=>x.xmas&&xmas()),...rest.filter(x=>prizeUnlocked(x,env)),...rest.filter(x=>!prizeUnlocked(x,env))];
   const count=k=>{const l=ITEMS.filter(x=>x.slot===k&&vis(x));return l.filter(x=>prizeUnlocked(x,env)).length+'/'+l.length};
   return`<section class="card"><h3>Your closet</h3><p class="mute">Change how Laila looks. Tap Laila in the room, or Closet, any time.</p>${sw('skin',SKIN,'Skin')}${sw('hair',HAIR,'Hair color')}
     <div class="sect" style="padding-inline:0">Hair style</div><div class="seg wrap">${[['curly','Curly'],['curls3a','Loose curls'],['curls3b','Ringlets'],['coils3c','Round afro'],['curlpuffs','Curly puffs'],['curlpony','Curly ponytail'],['twistout','Twist-out'],['knots','Bantu knots'],['puffs','Puffs'],['braids','Braids'],['long','Straight'],['pony','Ponytail'],['buns','Buns']].map(([k,l])=>`<button class="${av.style===k?'on':''}" data-act="av" data-k="style" data-v="${k}">${l}</button>`).join('')}</div>
@@ -4335,6 +4367,7 @@ function prizeBook(){
   return`<section class="card"><div class="row between"><h3>Prize book</h3><span class="pill">${won} of ${list.length}</span></div>
   <div class="pbar big"><i style="width:${Math.round(100*won/list.length)}%"></i></div>
   <p class="mute">The cool prizes come from school work. Every subject has its own track, and its stars only count for that track. Scholar prizes count every school star from math, spelling, Español and geography.</p></section>
+  ${xmasBook(env)}
   ${rows}
   <section class="card"><div class="row between"><h3>Starter, achievement and sports prizes</h3><span class="pill">${rw} of ${rest.length}</span></div><p class="mute">These open with total stars, a streak, or a Sports Club goal.</p></section>`;
 }
@@ -4387,6 +4420,119 @@ function halloweenCard(){
   return`<section class="card hwcard"><div class="hwtop"><b class="hwnum num">${big}</b><div><h3>${head}</h3><span class="mute">Spooky decorations are in your room, and costume pieces are in your closet.</span></div></div>
   <div class="spark"><b>Halloween fun fact</b><p>${esc(fact)}</p></div></section>`;
 }
+
+/* ===== Christmas (the day after Thanksgiving through January 6) =====
+   The room is trimmed for free. Eighteen Christmas prizes are won with school stars earned during the season, and are kept for good.
+   They are extra: not part of the 365, so no other prize price changes. */
+function xmasKey(k){
+  const[y,m,d]=String(k).split('-').map(Number);
+  if(m===12)return true;
+  if(m===1)return d<=6;
+  if(m!==11)return false;
+  return d>22+(11-new Date(Date.UTC(y,10,1)).getUTCDay())%7;
+}
+const xmas=()=>xmasKey(etNow().key);
+const xmasStars=()=>sumStars(S.sessions.filter(s=>!['nfl','soc'].includes(s.mode)&&xmasKey(dayKey(s.ts))));
+if(xmas()&&document.documentElement)document.documentElement.classList.add('xmas');
+{
+  const C=(slot,id,name,xs)=>ITEMS.push({id,slot,name,at:0,xmas:xs});
+  C('head','santahat','Santa hat',20);C('extra','candycane','Candy cane',120);C('extra','cocoa','Hot cocoa',400);C('top','xsweater','Christmas sweater',500);
+  C('head','antlers','Reindeer antlers',880);C('head','elfhat','Elf hat',1450);C('top','elftop','Elf outfit',2200);
+  const R=(gk,id,name,xs,more)=>ROOM_G.find(g=>g.k===gk).opts.push(O(id,name,0,Object.assign({xmas:xs},more||{})));
+  R('floorx','xtree','Christmas tree',60);R('walldeco','xwreath','Holiday wreath',200);R('floorx','presents','Stack of presents',300);
+  R('walldeco','stockings','Stockings',620);R('dtop','velitas','Velitas lanterns',750);R('sheets','sh_candy','Candy cane sheets',1000,{c:['#FFFFFF','#D7263D'],p:'candy'});
+  R('floorx','snowman','Snowman buddy',1150);R('pillows','pil_snow','Snowman pillow',1300);R('dtop','gingerbread','Gingerbread house',1600);
+  R('view','vw_pole','North Pole night',1800);R('dright','nutcracker','Nutcracker',2000);
+}
+function xmasList(){
+  const out=ITEMS.filter(x=>x.xmas).map(x=>({key:'c:'+x.id,x,name:x.name,where:'Closet'}));
+  ROOM_G.forEach(g=>g.dup||g.opts.forEach(o=>{if(o.xmas)out.push({key:'r:'+g.k+':'+o.id,x:o,name:o.name,where:(ROOM_AREAS.find(a=>a[0]===g.area)||['',''])[1]})}));
+  return out.sort((a,b)=>a.x.xmas-b.x.xmas);
+}
+function xmasBook(env){
+  const list=xmasList(),won=list.filter(p=>prizeUnlocked(p.x,env)).length;
+  if(!xmas()&&!won)return'';
+  return`<section class="card xmascard"><div class="row between"><h3>Christmas prizes</h3><span class="pill">${won} of ${list.length}</span></div>
+  <div class="pbar big"><i style="width:${Math.round(100*won/list.length)}%"></i></div>
+  <p class="mute">You have <b class="num">${env.xs}</b> Christmas stars. Math, spelling, Español and geography stars earned from Thanksgiving to January 6 count. Prizes you win are yours to keep.</p>
+  <div class="xlist">${list.map(p=>{const un=prizeUnlocked(p.x,env);return`<div class="${un?'on':''}"><b>${un?'✓ ':''}${esc(p.name)}</b><small>${un?'Find it in '+esc(p.where):p.x.xmas+' stars · '+esc(p.where)}</small></div>`}).join('')}</div></section>`;
+}
+const XMAS_FACTS=[
+  'In Colombia, families light candles and paper lanterns on December 7, the Día de las Velitas, to begin the holiday season.',
+  'From December 16 to 24, many Colombian families gather for the Novena de Aguinaldos and sing songs called villancicos.',
+  'Buñuelos and natilla are favorite Christmas treats in Colombia.',
+  'Decorating an evergreen tree for Christmas became a custom in Germany hundreds of years ago.',
+  'Snowflakes usually have six sides because of the way water molecules join together when they freeze.',
+  'Reindeer are unusual deer: females can grow antlers too, not just males.',
+  'The song "Jingle Bells" was written in the 1850s.',
+  'Poinsettias, the bright red holiday plants, first grew in Mexico.',
+  'Gingerbread houses became popular in Germany in the 1800s.',
+  'A reindeer uses its wide hooves to walk on snow and to dig for food.'
+];
+function xmasCard(){
+  const t=etNow(),left=t.m===0?-1:Math.round(Date.UTC(t.y,11,25)/86400000-t.n);
+  const big=left>0?left:left===0?'🎄':'✨';
+  const head=left>1?'days until Christmas':left===1?'day until Christmas':left===0?'Merry Christmas, Laila!':'Happy holidays, Laila!';
+  const env=prizeEnv(),next=xmasList().find(p=>!prizeUnlocked(p.x,env));
+  return`<section class="card xmascard"><div class="hwtop"><b class="hwnum num">${big}</b><div><h3>${head}</h3><span class="mute">Your room is trimmed for Christmas, and there are Christmas prizes to win.</span></div></div>
+  <p>${next?`You have <b class="num">${env.xs}</b> Christmas stars. Next prize: <b>${esc(next.name)}</b> at <b class="num">${next.x.xmas}</b>.`:'You won every Christmas prize!'}</p>
+  <div class="row"><button class="btn" data-act="prizebook">See Christmas prizes</button></div>
+  <div class="spark"><b>Holiday fun fact</b><p>${esc(XMAS_FACTS[t.n%XMAS_FACTS.length])}</p></div></section>`;
+}
+/* free trim for the flat room (the 3D room builds its own) */
+function xmasTrim(){
+  let s='';
+  for(let k=0;k<5;k++){
+    const a=-124+k*120.8,b=a+120.8;
+    s+=`<path d="M${a} 3Q${a+60.4} 27 ${b} 3" stroke="#1F6B3A" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M${a} 3Q${a+60.4} 27 ${b} 3" stroke="#2E8A4F" stroke-width="3" stroke-dasharray="3 2" fill="none"/>`;
+    [.25,.5,.75].forEach((t,i)=>{s+=`<circle cx="${a+t*120.8}" cy="${3+48*t*(1-t)+3}" r="2.8" fill="${['#D7263D','#F2C14E','#D7263D'][i]}"/>`});
+  }
+  for(let k=0;k<=5;k++){const x=-124+k*120.8;s+=`<path d="M${x} 4L${x-9} 0V9ZM${x} 4L${x+9} 0V9ZM${x} 4L${x-5} 15M${x} 4L${x+5} 15" fill="#D7263D" stroke="#D7263D" stroke-width="2"/>`}
+  [[-3,46,6],[126,40,6],[364,44,6],[462,28,5]].forEach(([x,y,r])=>{s+=`<path d="M${x} 6V${y-r}" stroke="#B9B4C4" stroke-width=".6"/>`+[0,60,120].map(d=>`<path d="M${x-r} ${y}H${x+r}" transform="rotate(${d} ${x} ${y})" stroke="#fff" stroke-width="1.6" stroke-linecap="round"/>`).join('')});
+  return`<g pointer-events="none">${s}</g>`;
+}
+function xmasDeco(R){
+  let s='';const W=R.walldeco;
+  if(W.includes('xwreath')){
+    s+=`<g transform="translate(80 48)"><circle r="14" fill="none" stroke="#1F6B3A" stroke-width="9"/>`
+      +Array.from({length:22},(_,i)=>{const a=i*Math.PI/11;return`<ellipse cx="${(14*Math.cos(a)).toFixed(1)}" cy="${(14*Math.sin(a)).toFixed(1)}" rx="5.6" ry="2.4" transform="rotate(${(i*180/11+60).toFixed(0)} ${(14*Math.cos(a)).toFixed(1)} ${(14*Math.sin(a)).toFixed(1)})" fill="${i%2?'#2E8A4F':'#3FA463'}"/>`}).join('')
+      +[[-12,-7],[11,-9],[13,7],[-9,11],[2,-15]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.6" fill="#D7263D"/>`).join('')
+      +`<path d="M0 13L-11 8V19ZM0 13L11 8V19ZM-2 14L-7 27L-2 25ZM2 14L7 27L2 25Z" fill="#D7263D" stroke="#8E1226" stroke-width=".7"/><circle cy="13.5" r="3.2" fill="#F2C14E"/></g>`;
+  }
+  if(W.includes('stockings')){
+    s+=[[-92,'#D7263D'],[-70,'#1F8A4C'],[-48,'#D7263D']].map(([x,c],i)=>`<g transform="translate(${x} 171)"><path d="M-6 3H6V17Q6 21 10 22Q15 24 13 28Q11 31 5 30Q-6 28-6 18Z" fill="${c}" stroke="${darken(c,.35)}" stroke-width=".8"/><rect x="-7.6" y="0" width="15.2" height="6.6" rx="2.4" fill="#FFF8F0" stroke="#D9CFC0" stroke-width=".6"/>${i===1?star(0,15,4,'#FFD24D'):'<path d="M-5 13H5M-5 18H5" stroke="#fff" stroke-width="1.8"/>'}</g>`).join('');
+  }
+  return s;
+}
+function xmasTop(list){
+  let s='';
+  if(list.includes('velitas'))s+=[[20,'#E5484D',17],[33,'#FFD24D',21],[46,'#3AA0F0',16]].map(([x,c,h])=>`<g transform="translate(${x} 152)"><path d="M-5.6 0L-4.6-${h}H4.6L5.6 0Z" fill="${c}" stroke="${darken(c,.3)}" stroke-width=".7"/><rect x="-3" y="-${h-4}" width="6" height="${h-8}" rx="2" fill="#FFF3B0" opacity=".85"/><path d="M0-${h+9}Q4-${h+3} 0-${h}Q-4-${h+3} 0-${h+9}Z" fill="#FF9A1F"/><path d="M0-${h+6}Q2-${h+3} 0-${h+1}Q-2-${h+3} 0-${h+6}Z" fill="#FFF1A8"/></g>`).join('');
+  if(list.includes('gingerbread'))s+=`<g transform="translate(64 152)"><path d="M-15 0V-17L0-29L15-17V0Z" fill="#B5702F" stroke="#7A4418" stroke-width=".9"/><path d="M-19-15L0-32L19-15L15-13L0-26L-15-13Z" fill="#fff" stroke="#D9CFC0" stroke-width=".6"/><rect x="-4" y="-10" width="8" height="10" rx="3" fill="#D7263D"/><rect x="-12" y="-14" width="5.6" height="5.6" rx="1" fill="#FFE08A" stroke="#fff"/><rect x="6.4" y="-14" width="5.6" height="5.6" rx="1" fill="#FFE08A" stroke="#fff"/><circle cx="0" cy="-19" r="2.6" fill="#3FA463"/><circle cx="-12" cy="-3" r="2.2" fill="#FF7BAF"/><circle cx="12" cy="-3" r="2.2" fill="#8E5CFF"/></g>`;
+  return s;
+}
+/* the big floor prizes: real models in the 3D room, drawn here for the flat room */
+const XFLOOR=[
+  {id:'xtree',x:-30,y:260,art:`<rect x="-9" y="-14" width="18" height="14" rx="2" fill="#C8243A"/><rect x="-3" y="-20" width="6" height="7" fill="#6B3E1E"/><path d="M0-62L26-18H-26ZM0-78L21-40H-21ZM0-92L15-62H-15Z" fill="#1F7A46" stroke="#14502E" stroke-width=".8"/>${[[-14,-26,'#D7263D'],[8,-30,'#F2C14E'],[18,-22,'#3AA0F0'],[-6,-46,'#F2C14E'],[10,-52,'#D7263D'],[-4,-68,'#3AA0F0'],[5,-74,'#D7263D']].map(b=>`<circle cx="${b[0]}" cy="${b[1]}" r="3" fill="${b[2]}"/>`).join('')}${star(0,-95,8,'#FFD24D')}`},
+  {id:'presents',x:14,y:284,art:`<rect x="-18" y="-18" width="22" height="18" rx="2" fill="#D7263D"/><rect x="-9" y="-18" width="4" height="18" fill="#FFD24D"/><rect x="4" y="-13" width="15" height="13" rx="2" fill="#2B6FD0"/><rect x="10" y="-13" width="3" height="13" fill="#fff"/><rect x="-13" y="-30" width="14" height="12" rx="2" fill="#1F8A4C"/><rect x="-7.4" y="-30" width="3" height="12" fill="#fff"/><path d="M-6-30Q-14-40-6-33Q2-40-6-30" fill="none" stroke="#D7263D" stroke-width="2"/>`},
+  {id:'snowman',x:144,y:272,art:`<circle cy="-14" r="15" fill="#fff" stroke="#C9CFDC"/><circle cy="-35" r="11" fill="#fff" stroke="#C9CFDC"/><circle cy="-51" r="8.5" fill="#fff" stroke="#C9CFDC"/><path d="M-9-44Q0-39 9-44L9-40Q0-35-9-40ZM5-41L9-28L4-28Z" fill="#D7263D"/><rect x="-6" y="-68" width="12" height="11" fill="#22222C"/><rect x="-10" y="-59" width="20" height="3" rx="1" fill="#22222C"/><circle cx="-3" cy="-53" r="1.2" fill="#22222C"/><circle cx="3" cy="-53" r="1.2" fill="#22222C"/><path d="M0-50L9-48L0-47Z" fill="#FF8A1F"/><circle cy="-34" r="1.4" fill="#22222C"/><circle cy="-28" r="1.4" fill="#22222C"/>`}
+];
+/* closet art */
+Object.assign(PRZ.head,{
+  santahat:X=>`<path d="M32 42Q38 12 62 9Q86 7 96 28Q100 36 99 44Q92 30 80 26Q86 33 87 43Z" fill="${X.lg('snt','#F0414F','#A80F22')}"/><circle cx="99" cy="46" r="6.4" fill="#fff" stroke="#D9D3EA" stroke-width=".8"/><path d="M29 45Q60 28 91 45L90 52Q60 37 30 52Z" fill="#fff" stroke="#D9D3EA" stroke-width=".8"/>`,
+  antlers:X=>`<path d="M30 45Q60 28 90 45" stroke="#5A3A1E" stroke-width="4" fill="none" stroke-linecap="round"/>${[1,-1].map(d=>`<g transform="translate(${60-d*20} 36) scale(${d} 1)" stroke="${X.lg('ant','#B98A57','#7A4E24')}" stroke-width="4.2" fill="none" stroke-linecap="round"><path d="M0 0Q-4-12-13-22M-5-11L-17-12M-9-17L-7-29"/></g>`).join('')}<circle cx="60" cy="35" r="3.6" fill="#D7263D"/>`,
+  elfhat:X=>`<path d="M32 43Q44 16 70 6Q82 2 94 12Q80 12 78 22Q86 30 88 43Z" fill="${X.lg('elf','#34B56A','#14703A')}"/><circle cx="94" cy="13" r="4.6" fill="${X.lg('elb','#FFF1A8','#D9A21C')}"/><path d="M30 46Q60 31 90 46L88 51L81 45L74 50L67 43L60 49L53 43L46 50L39 45L32 51Z" fill="#D7263D"/>`
+});
+Object.assign(PRZ.top,{
+  xsweater:X=>({top:`<path d="${X.BODY}" fill="${X.lg('xsw','#E23B4C','#97101F')}"/><path d="M19 113L27 108L35 113L43 108L51 113L59 108L67 113L75 108L83 113L91 108L101 113" stroke="#fff" stroke-width="2.4" fill="none"/><path d="M19 125H101" stroke="#1F8A4C" stroke-width="5"/><path d="M60 95L68 105H64L71 114H49L56 105H52Z" fill="#1F8A4C" stroke="#fff" stroke-width=".8"/>${star(60,95,3,'#FFD24D')}${[[34,101],[86,101],[30,119],[90,119]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="1.8" fill="#fff"/>`).join('')}${X.sleeves}`,topD:collar('#1F8A4C')}),
+  elftop:X=>({top:`<path d="${X.BODY}" fill="${X.lg('elo','#34B56A','#12652F')}"/><path d="M19 118Q60 128 101 118V124Q60 134 19 124Z" fill="#22222C"/><rect x="54" y="119" width="12" height="9" rx="1.6" fill="none" stroke="#F2C14E" stroke-width="2.4"/>${X.sleeves}`,topD:`<path d="M42 92L46 106L53 98L60 110L67 98L74 106L78 92L72 90Q60 100 48 90Z" fill="#D7263D" stroke="#8E1226" stroke-width=".7"/>${[[46,106],[60,110],[74,106]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.2" fill="#F2C14E"/>`).join('')}`})
+});
+Object.assign(PRZ.extra,{
+  candycane:X=>`<g transform="translate(99 113) rotate(16)"><path d="M0 18V-12Q0-21-8-21Q-15-20-15-13" stroke="#fff" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M0 18V-12Q0-21-8-21Q-15-20-15-13" stroke="#D7263D" stroke-width="6" stroke-dasharray="4 5" fill="none"/></g>`,
+  cocoa:X=>`<g transform="translate(21 116)"><path d="M9-5Q17-5 16 2Q15 8 8 7" stroke="#D7263D" stroke-width="3" fill="none"/><path d="M-10-8H10V6Q10 12 4 12H-4Q-10 12-10 6Z" fill="${X.lg('coc','#F0414F','#A80F22')}"/>${cloud(0,-10,5,7,3.4,'#FFF8F0')}${star(0,2,4,'#fff')}<path d="M-3-18Q-7-22-3-26M4-18Q0-22 4-26" stroke="#fff" stroke-width="1.6" fill="none" opacity=".7" stroke-linecap="round"/></g>`
+});
+PILLX.pil_snow=ac=>`<circle r="15" fill="#fff" stroke="#C9CFDC" stroke-width="1"/><circle cx="-5" cy="-5" r="2" fill="#22222C"/><circle cx="5" cy="-5" r="2" fill="#22222C"/><path d="M0 0L12 2L0 4Z" fill="#FF8A1F"/><path d="M-6 8Q0 12 6 8" stroke="#22222C" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
+DRIGHTX.nutcracker=`<rect x="-8" y="-4" width="16" height="4" rx="1.4" fill="#1F6B3A"/><path d="M-5-4V-10H5V-4" stroke="#22222C" stroke-width="3.6" fill="none"/><rect x="-6.4" y="-20" width="12.8" height="11" rx="2" fill="#D7263D"/><path d="M0-20V-9" stroke="#F2C14E" stroke-width="1.2"/><rect x="-5" y="-28" width="10" height="9" rx="2" fill="#F2BE96"/><circle cx="-2" cy="-25" r=".9" fill="#22222C"/><circle cx="2" cy="-25" r=".9" fill="#22222C"/><path d="M-3.4-22Q0-20 3.4-22" stroke="#fff" stroke-width="2" fill="none"/><rect x="-6" y="-37" width="12" height="9.6" rx="1.6" fill="#22222C"/><path d="M-6-30H6" stroke="#F2C14E" stroke-width="1.8"/><circle cy="-37.6" r="2" fill="#F2C14E"/>`;
+VIEWX.vw_pole=`<rect x="160" y="34" width="84" height="90" fill="#0F1B4A"/><path d="M160 62Q182 40 204 60T244 52V70Q222 82 202 70T160 80Z" fill="#4FE3A8" opacity=".5"/><circle cx="228" cy="50" r="7" fill="#F6EEDC"/>${[[170,46],[190,40],[208,72],[236,76],[176,70]].map(p=>star(p[0],p[1],2.2,'#fff')).join('')}<path d="M160 108Q182 92 204 106T244 100V124H160Z" fill="#EAF3FF"/><path d="M168 108V98L176 91L184 98V108Z" fill="#B5372F"/><path d="M166 99L176 89L186 99" stroke="#fff" stroke-width="2.4" fill="none"/><rect x="173" y="100" width="6" height="8" fill="#FFD24D"/><path d="M214 112L222 92L230 112ZM226 114L233 98L240 114Z" fill="#1F6B3A"/>`;
 
 /* parent area */
 function parentView(){
