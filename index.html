@@ -779,16 +779,44 @@ function cleanSession(id,d){
   return{id:String(id),ts:cleanNum(d.ts),mode:d.mode,home:cleanTxt(d.home,20),correct:cleanNum(d.correct),total:cleanNum(d.total),secs:cleanNum(d.secs),stars:cleanNum(d.stars),items};
 }
 const FB_CONFIG={apiKey:"AIzaSyBAAlH6P0UmkgMhB1FDXyLNZHQTO-XpKzk",authDomain:"lailas-math-lab.firebaseapp.com",projectId:"lailas-math-lab",storageBucket:"lailas-math-lab.firebasestorage.app",messagingSenderId:"239119121120",appId:"1:239119121120:web:d01dd2cf1d3bdc4285ae85"};
+/* ---------- the private family link ----------
+   Opening the site once from a link ending in #fam=KEY remembers the key on that device. The history and profile then
+   live under that private path in the database. The key is never in this code. Without a link nothing changes. */
+const FAM_RE=/^[A-Za-z0-9]{24,64}$/;
+function readFamilyLink(){
+  const m=/[#&]fam=([A-Za-z0-9]{24,64})(?![A-Za-z0-9])/.exec(String(location.hash||''));
+  if(!m)return;
+  if(store.get('lmath.fam','')!==m[1]){store.set('lmath.fam',m[1]);store.set('lmath.fullDay','')}
+  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
+}
+const famKey=()=>{const k=store.get('lmath.fam','');return typeof k==='string'&&FAM_RE.test(k)?k:''};
+const dbPath=(name,key)=>key?['fam',key,name]:[name];
+/* the first time a device has the key: copy anything the private place is missing from the original one. Adds only. */
+async function moveToFamily(){
+  const key=famKey();
+  if(!key||!db||!db.legacy||store.get('lmath.famMoved','')===key)return false;
+  const have=new Set((await db.legacy.mine()).map(d=>d.id));
+  let refused=0;
+  for(const d of await db.legacy.sessions())if(!have.has(d.id)){try{await db.save(d.data)}catch(e){refused++}}
+  if(refused)throw new Error(refused+' sessions were not accepted yet');
+  if(!await db.legacy.myProfile()){const p=await db.legacy.profile();if(p)await db.saveProfile(p)}
+  store.set('lmath.famMoved',key);return true;
+}
 async function loadFirestore(){
   const V='10.12.2',B='https://www.gstatic.com/firebasejs/'+V+'/';
   const [A,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js')]);
-  const fs=F.getFirestore(A.initializeApp(FB_CONFIG));
+  const fs=F.getFirestore(A.initializeApp(FB_CONFIG)),key=famKey();
+  const list=F.collection(fs,...dbPath('sessions',key)),prof=F.doc(fs,...dbPath('profile',key),'laila');
+  /* every session in a place, 500 at a time */
+  const all=async ref=>{const out=[];let before=null;for(;;){const parts=[F.orderBy('ts','desc'),F.limit(500)];if(before!=null)parts.unshift(F.where('ts','<',before));const docs=(await F.getDocs(F.query(ref,...parts))).docs;docs.forEach(d=>out.push({id:d.id,data:d.data()}));if(docs.length<500)return out;before=docs[docs.length-1].data().ts}};
+  const one=async ref=>{const s=await F.getDoc(ref);return s.exists()?s.data():null};
   return{
-    recent:(since,ok,err)=>F.onSnapshot(F.query(F.collection(fs,'sessions'),F.where('ts','>',since),F.orderBy('ts','desc'),F.limit(1000)),ok,err),
-    older:async(before,n)=>(await F.getDocs(F.query(F.collection(fs,'sessions'),F.where('ts','<',before),F.orderBy('ts','desc'),F.limit(n)))).docs,
-    save:s=>F.setDoc(F.doc(fs,'sessions',s.id),s),
-    profile:(ok,err)=>F.onSnapshot(F.doc(fs,'profile','laila'),ok,err),
-    saveProfile:p=>F.setDoc(F.doc(fs,'profile','laila'),p)
+    recent:(since,ok,err)=>F.onSnapshot(F.query(list,F.where('ts','>',since),F.orderBy('ts','desc'),F.limit(1000)),ok,err),
+    older:async(before,n)=>(await F.getDocs(F.query(list,F.where('ts','<',before),F.orderBy('ts','desc'),F.limit(n)))).docs,
+    save:s=>F.setDoc(F.doc(list,s.id),s),
+    profile:(ok,err)=>F.onSnapshot(prof,ok,err),
+    saveProfile:p=>F.setDoc(prof,p),
+    legacy:key?{sessions:()=>all(F.collection(fs,'sessions')),mine:()=>all(list),profile:()=>one(F.doc(fs,'profile','laila')),myProfile:()=>one(prof)}:null
   };
 }
 const QUIET_VIEWS=['run','sprun','esrun','nqrun','fdrun'];
@@ -830,6 +858,8 @@ async function initDb(){
   }
   try{db=await loadFirestore()}catch(e){db=null}
   if(!db){S.sync='local';render();return}
+  /* if the copy cannot run yet (rules not published), it is tried again at the next launch */
+  try{await moveToFamily()}catch(e){console.warn('family move not done yet',e&&e.code||e)}
   try{
     initProfileSync();
     /* The whole history is checked once a day on each computer, and on a computer that does not have it yet. Other
@@ -839,7 +869,8 @@ async function initDb(){
     const since=full?0:newest-14*86400000;
     let first=true,checked=false;
     db.recent(since,snap=>{
-      S.sync='live';
+      /* an answer from this device's own memory (offline) is not a sync */
+      S.sync=snap.metadata&&snap.metadata.fromCache?'local':'live';
       const got=snap.docs.map(d=>cleanSession(d.id,d.data())).filter(Boolean);
       got.forEach(s=>histMap.set(s.id,s));
       /* a session only stops waiting once the shared database really has it */
@@ -4825,6 +4856,9 @@ function settingsTab(){
   <label class="row">New parent PIN <input class="txt" id="newPin" type="password" inputmode="numeric" maxlength="8" placeholder="leave blank to keep" style="width:200px"></label>
   <div class="row"><button class="btn" data-act="saveSettings">Save settings</button><span id="saved" class="mute"></span></div>
   <p class="mute">The birthday syncs between homes with her look. The PIN, exam length, timer and Sports Club switch are saved on this device only (the PIN is never uploaded). Set them the same on each computer. Progress, her avatar and closet, her word lists and math topics sync between homes.</p></section>
+  <section class="card"><h3>Private family link</h3>
+  <p class="mute">${!famKey()?'Not set up on this device. After the new database rules are published, open the site once from your family link.':store.get('lmath.famMoved','')===famKey()?'This device uses the private family link.':'This device has the family link, but the history has not moved yet. Publish the new database rules, then reopen the site.'}</p>
+  ${famKey()?'<div class="row"><button class="btn tint" data-act="copyfam">Copy the link for another device</button><span id="famcopied" class="mute"></span></div>':''}</section>
   <section class="card"><h3>Calendar events</h3>
   <p class="mute">Tests, field trips and other dates show on her calendar at home and on the wall of her room. They sync to both homes.</p>
   ${(getAv().events||[]).slice().sort().map(e=>`<div class="row between"><span><b>${esc(String(e).slice(9))}</b> <span class="mute">${esc(String(e).slice(0,4)+'-'+String(e).slice(4,6)+'-'+String(e).slice(6,8))}</span></span><button class="btn quiet" data-act="delevent" data-v="${esc(e)}">Remove</button></div>`).join('')}
@@ -5173,6 +5207,7 @@ function act(a,v,d){
     case'savepost':{const el=document.getElementById('posText');if(el)setMine('text',el.value);break}
     case'tab':S.tab=v;render();break;
     case'unlock':{const el=document.getElementById('pin');if(el&&el.value===String(S.settings.pin)){S.unlocked=true;S.pinErr=false}else S.pinErr=true;render();break}
+    case'copyfam':{if(!S.unlocked||!famKey())break;const note=t=>{const el=document.getElementById('famcopied');if(el)el.textContent=t};navigator.clipboard.writeText(location.origin+location.pathname+'#fam='+famKey()).then(()=>note('Copied. Send it only to yourself.')).catch(()=>note('Could not copy on this device.'));break}
     case'saveSettings':{
       const n=Number(document.getElementById('examLen').value),np=document.getElementById('newPin').value.trim();
       S.settings.examLen=n;S.settings.examTimer=document.getElementById('examTimer').value!=='off';S.settings.football=document.getElementById('fbOn').value!=='off';{const ar=document.getElementById('autoRead');if(ar)S.settings.autoRead=ar.value==='on'}if(/^\d{4,8}$/.test(np))S.settings.pin=np;
@@ -5204,6 +5239,7 @@ function act(a,v,d){
     {k:'laundry2',area:'nook',dup:1,label:'Nook bin',opts:[E,...LAUNDRY]}
   );
 }
+readFamilyLink();
 worldInit();
 render();
 initDb();

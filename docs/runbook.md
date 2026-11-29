@@ -31,7 +31,18 @@ After changing older room artwork run `node tools/measure-art.js`. The state map
 - Code: GitHub, plus the clone on the owner's computer.
 - Practice history: Firestore, plus a copy on every device that has opened the site.
 - Monthly spreadsheets of sessions are made by the weekly automation.
-- There is no scheduled export of the `profile` document; each device keeps its own copy.
+- The weekly data pull also saves a full copy of the sessions and the profile in the private reports repository (`backup/`). Its Git history keeps earlier copies.
+- Restore: clone that repository, run `node tools/restore.js <path to backup>` to see what is missing, then add `--write` (owner decision). Sessions are only ever added; `--profile` also replaces the profile.
+
+## Moving to the private family link (owner steps)
+The key and ready-to-paste rules are kept privately, never in this repository.
+1. Firebase console > Firestore Database > Rules: paste the step 1 rules and publish.
+2. Open the family link once on the first computer. Parent area > Settings should say it uses the private link.
+3. Open the link once on every other computer or tablet. Until then that device saves practice only on itself.
+4. When every device is done, publish the step 2 rules. The original place is then closed.
+5. Delete the old `sessions` and `profile` collections in the console.
+
+To undo before step 4: publish the original `firestore.rules` again.
 
 ## Service requests (routine)
 | Request | Where |

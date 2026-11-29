@@ -7,8 +7,14 @@ const keyAdd=(k,n)=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.
 const dow=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay()};
 const dec=v=>{if('integerValue' in v)return +v.integerValue;if('doubleValue' in v)return +v.doubleValue;if('stringValue' in v)return v.stringValue;if('booleanValue' in v)return v.booleanValue;
   if('arrayValue' in v)return(v.arrayValue.values||[]).map(dec);if('mapValue' in v){const o={};for(const k in(v.mapValue.fields||{}))o[k]=dec(v.mapValue.fields[k]);return o}return null};
+/* FAMILY_KEY (environment) is the private family path. Until it holds data, the original place is read. */
 async function fetchAll(){
-  const url=`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents:runQuery`;
+  const root=`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`,key=(process.env.FAMILY_KEY||'').trim();
+  if(/^[A-Za-z0-9]{24,64}$/.test(key)){try{const found=await fetchFrom(root+'/fam/'+key);if(found.length)return found}catch(e){/* not published yet: use the original place */}}
+  return fetchFrom(root);
+}
+async function fetchFrom(base){
+  const url=base+':runQuery';
   const out=[];let before=null;
   for(;;){
     const q={from:[{collectionId:'sessions'}],orderBy:[{field:{fieldPath:'ts'},direction:'DESCENDING'}],limit:500};

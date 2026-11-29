@@ -1,5 +1,5 @@
 /* A throwaway headless Chrome on a local copy of the site with the database blocked. Needs Node 22+ and Chrome.
-   Set CHROME to the browser's path if it is not found. */
+   Set CHROME to the browser's path if it is not found. LAB_URL points the same checks at a published copy. */
 const { spawn } = require('child_process');
 const http = require('http'), fs = require('fs'), path = require('path'), os = require('os');
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -37,7 +37,7 @@ module.exports = async function open(opts) {
   const view = async (w, h) => { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(400) };
   const shot = async file => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(r.result.data, 'base64')) };
   const go = async date => {
-    await send('Page.navigate', { url: (opts.url || 'http://127.0.0.1:' + port + '/index.html') + (date ? '?d=' + date : '') });
+    await send('Page.navigate', { url: (opts.url || process.env.LAB_URL || 'http://127.0.0.1:' + port + '/index.html') + (date ? '?d=' + date : '') });
     for (let k = 0; k < 40; k++) { await sleep(700); try { if (await ev('typeof S') === 'object' && await ev('typeof worldInit') === 'function') break } catch (e) { } }
     await sleep(1500);
     if (await ev('S.sync') === 'live') throw new Error('STOP: the database is reachable');

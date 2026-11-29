@@ -16,6 +16,8 @@ Everything the service depends on. Update this table when an item is added, repl
 | CI-09 | `firestore.rules` | Database access rules (live only after publishing) | CI-11 |
 | CI-10 | `tools/weekly-report.js` | Builds the weekly summary from the history | CI-11 |
 | CI-15 | `tests/` | Release checks with made-up data, and a real-browser check in `tests/browser/` | CI-01 to CI-06 |
+| CI-18 | `tools/backup.js`, `tools/restore.js` | Full weekly backup into the private reports repository; restore (dry run unless asked) | CI-11, CI-13 |
+| CI-19 | `rules/` | Family-link access rules, two steps, with a placeholder instead of the key | CI-09 |
 | CI-16 | `tools/measure-art.js`, `tools/make-map.js` | Rebuild art positions and the state map | CI-02, CI-05 |
 | CI-17 | `.github/workflows/checks.yml` | Runs the checks and publishes the site only if they pass | CI-12 |
 
