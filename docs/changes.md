@@ -11,6 +11,7 @@ Changes to `firestore.rules` are always Normal and take effect only when the own
 
 | Date | Commit | Release |
 |---|---|---|
+| 2026-11-28 | (scoring) | Daily star limits from November 29 and rounding only the final result; main branch protected against force pushes and deletion |
 | 2026-11-28 | (rooms fix) | Each room is independent: adding or taking out in one room never changes another (INC-04) |
 | 2026-11-28 | (this release) | Service records (docs/), request list, tests in the repository, automatic checks on push; no change to the site itself |
 | 2026-11-28 | ea6477e | Owl Post from December 26; bed drop follows the finger |

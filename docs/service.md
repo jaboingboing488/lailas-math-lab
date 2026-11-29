@@ -10,6 +10,7 @@
 
 ## Value
 - **Utility:** practice with hints, exams, spaced review, progress for parents, rooms and prizes that reward school work.
+- **Longevity:** daily star limits keep prizes and rooms lasting.
 - **Warranty:** works offline after the first visit; progress follows the child between homes; a prize once earned is never taken back.
 
 ## Service levels (informal targets)

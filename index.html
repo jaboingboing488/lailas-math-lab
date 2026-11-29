@@ -899,6 +899,7 @@ function pushSession(s){
 }
 function saveSession(s){
   s.id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+  applyLimits(s);
   S.sessions.unshift(s);
   if(dbSessions){histMap.set(s.id,s);syncDbSessions()}
   hcPut([s]);
@@ -1008,11 +1009,16 @@ function playbookState(extra){
 /* paid once, to the session that completes the set */
 const playbookBonus=cat=>!playbookState().done&&playbookState(cat).done?PB_BONUS:0;
 const PB_NOTE="Today's Playbook complete! +"+PB_BONUS+' bonus stars';
+function starsToday(){
+  if(Date.now()<LIMITS_FROM)return'';
+  const u=dayStars(Date.now());
+  return`<p class="mute"><b class="num">${Math.min(u.all,DAY_CAP)}</b> of ${DAY_CAP} stars earned today. Limits: math ${SUB_CAP.math}, spelling ${SUB_CAP.spell}, Español ${SUB_CAP.es}, geography ${SUB_CAP.geo}, sports ${SUB_CAP.sport}.</p>`;
+}
 function playbookHtml(){
   const p=playbookState(),row=(ok,l)=>`<div class="pbrow ${ok?'on':''}"><i>${ok?'✓':''}</i><span>${l}</span></div>`;
   return`<section class="card pbcard"><div class="row between"><h3>Today's Playbook</h3><span class="pill">${p.done?'+'+PB_BONUS+' earned!':'+'+PB_BONUS+' stars'}</span></div>
   <p class="mute">Finish math, spelling, and Español or geography today for ${PB_BONUS} bonus stars.</p>
-  <div class="pbrows">${row(p.math,'Math')}${row(p.spell,'Spelling')}${row(p.other,'Español or Geography')}</div></section>`;
+  <div class="pbrows">${row(p.math,'Math')}${row(p.spell,'Spelling')}${row(p.other,'Español or Geography')}</div>${starsToday()}</section>`;
 }
 /* ---------- a confidence builder that changes every day ---------- */
 const AFFIRM=[
@@ -1031,10 +1037,33 @@ const comboChip=ok=>{let n=0;for(let i=ok.length-1;i>=0&&ok[i];i--)n++;return n>
 /* a right answer is worth 1 when it came on the first try with no hint, and half when it needed a second try or a hint */
 const credit=items=>items.reduce((n,i)=>n+(i.ok?(i.h?.5:1):0),0);
 function starsFor(kind,n){
-  n=Math.round(n);
+  /* only the final result is rounded */
   const base={math:n*2+4,exam:n*3+6,spell:n*2+4,spelltest:n*3+6,es:n*3+6,estest:n*4+10}[kind]||0;
-  return Math.min(100,base);
+  return Math.min(100,Math.round(base));
 }
+/* ---------- daily star limits (from November 29, 2026): prizes are meant to last ----------
+   A session saves only the stars that still fit under today's limits, so every total in the app agrees.
+   Nothing earned before the start date is touched. Football collection bonuses are outside the limits. */
+const LIMITS_FROM=Date.parse('2026-11-29T00:00:00-05:00');
+const DAY_CAP=250,SUB_CAP={math:100,spell:100,es:150,geo:70,sport:70};
+const CAP_NAME={math:'math',spell:'spelling',es:'Español',geo:'geography',sport:'sports'};
+const capCat=s=>s.mode==='nfl'||s.mode==='soc'?'sport':pbCat(s);
+function dayStars(ts){
+  const k=dayKey(ts),u={all:0,math:0,spell:0,es:0,geo:0,sport:0};
+  S.sessions.forEach(x=>{if(dayKey(x.ts)!==k)return;const n=x.stars||0;u.all+=n;const c=capCat(x);if(c)u[c]+=n});
+  return u;
+}
+/* how many more stars this subject can earn today */
+function starRoom(cat,ts){
+  ts=ts||Date.now();if(ts<LIMITS_FROM)return Infinity;
+  const u=dayStars(ts);return Math.max(0,Math.min(SUB_CAP[cat]-u[cat],DAY_CAP-u.all));
+}
+function applyLimits(s){
+  const cat=capCat(s),room=cat?starRoom(cat,s.ts):Infinity;
+  S.capped=null;
+  if(s.stars>room){S.capped={cat,all:DAY_CAP-dayStars(s.ts).all<=room,lost:s.stars-room};s.stars=room}
+}
+const capNotes=()=>{const c=S.capped;if(!c)return[];return[c.all?`That is today's limit of ${DAY_CAP} stars! More practice still counts toward mastery. Come back tomorrow for more stars.`:`That is today's ${CAP_NAME[c.cat]} star limit (${SUB_CAP[c.cat]}). Try another subject for more stars today.`]};
 /* Stars pay once a day for each activity. A second round of the same activity that day is practice only. */
 function actOf(s){
   const it=(s.items&&s.items[0])||{};
@@ -1045,7 +1074,8 @@ function actOf(s){
   return s.mode;
 }
 const actDone=key=>{const t=dayKey(Date.now());return S.sessions.some(s=>dayKey(s.ts)===t&&actOf(s)===key)};
-const starTag=key=>actDone(key)?'<small class="dn">&#10003; stars earned today</small>':'';
+const keyCat=key=>{const[a,b]=String(key).split(':'),k=a==='rev'?b:a;return k==='sp'||k==='spell'?'spell':k==='es'?'es':k==='geo'?'geo':k==='nfl'||k==='soc'||k==='fb'?'sport':'math'};
+const starTag=key=>actDone(key)?'<small class="dn">&#10003; stars earned today</small>':starRoom(keyCat(key))<1?'<small class="dn">Today\u2019s star limit reached</small>':'';
 const REP_NOTE='Practice round: you already earned stars for this activity today. Try a different activity, or come back tomorrow for more stars!';
 const sumStars=l=>l.reduce((n,s)=>n+(s.stars||0),0);
 /* school stars = math, spelling, Español and geography. Sports quizzes do not count. */
@@ -2669,7 +2699,7 @@ function resultsView(){
   const msg=p>=90?'Amazing work! You really know this.':p>=75?'Strong work. A little more practice and it will be even better.':'Good effort. Every try builds the skill. Keep going.';
   const missed=run.qs.map((q,i)=>({q,it:s.items[i]})).filter(x=>!x.it.ok);
   const fact=FACTS[Math.floor(Math.random()*FACTS.length)];
-  const wins=[...(s.unlocked||[]).map(n=>`New prize: ${n}`),...(s.stop||[]).map(n=>`Your broom reached ${n}!`),...(s.pb?[PB_NOTE]:[]),...(isBirthday()&&!s.rep?[BD_NOTE]:[])];
+  const wins=[...capNotes(),...(s.unlocked||[]).map(n=>`New prize: ${n}`),...(s.stop||[]).map(n=>`Your broom reached ${n}!`),...(s.pb?[PB_NOTE]:[]),...(isBirthday()&&!s.rep?[BD_NOTE]:[])];
   return`<div class="navbar"><button class="back" data-act="exit">${ICON.chev}Done</button><span class="mid">Full time!</span><span style="min-width:64px"></span></div>`+`
   <section class="card"><h2>${exam?'Final whistle!':'Great session!'}</h2>
   <div class="row" style="gap:22px"><div><div class="bigscore">${s.correct}/${s.total}</div><span class="mute">${p}% right</span></div>
@@ -2800,7 +2830,7 @@ function spResultsView(){
   const s=sp.result,p=pct(s),test=sp.game==='test';
   const msg=p>=90?'Amazing spelling! You really know these words.':p>=75?'Strong work. A little more practice and every word will stick.':'Good effort. Every try builds the skill. Keep going.';
   const missed=s.items.filter(i=>!i.ok),helped=s.items.filter(i=>i.ok&&i.h).length;
-  const wins=[...(s.unlocked||[]).map(n=>`New prize: ${n}`),...(s.stop||[]).map(n=>`Your broom reached ${n}!`),...(s.pb?[PB_NOTE]:[]),...(isBirthday()?[BD_NOTE]:[])];
+  const wins=[...capNotes(),...(s.unlocked||[]).map(n=>`New prize: ${n}`),...(s.stop||[]).map(n=>`Your broom reached ${n}!`),...(s.pb?[PB_NOTE]:[]),...(isBirthday()?[BD_NOTE]:[])];
   const fact=FACTS[Math.floor(Math.random()*FACTS.length)];
   return`<div class="navbar"><button class="back" data-act="exit">${ICON.chev}Done</button><span class="mid">Great job!</span><span style="min-width:64px"></span></div>
   <section class="card"><h2>${test?'Test complete!':'Nice practice!'}</h2>
@@ -2890,7 +2920,7 @@ function fbResView(){
   const wins=[
     ...x.cards.map(n=>`New card: ${n}`),...x.divs.map(d=>`${d} champion! Bonus stars added.`),...x.confs.map(c=>`${c} champion! Bonus stars and a prize.`),
     ...(x.allNow?['Hall of Fame! You mastered all 32 teams.']:[]),...(x.rulesNew>0&&x.milestone>0&&!x.divs.length&&!x.confs.length?['Rules bonus earned!']:[]),
-    ...x.items.map(n=>`New prize: ${n}`),...x.stops.map(n=>`Your broom reached ${n}!`),...(x.playbook?[PB_NOTE]:[]),...(isBirthday()?[BD_NOTE]:[])
+    ...capNotes(),...x.items.map(n=>`New prize: ${n}`),...x.stops.map(n=>`Your broom reached ${n}!`),...(x.playbook?[PB_NOTE]:[]),...(isBirthday()?[BD_NOTE]:[])
   ];
   return`<div class="navbar"><button class="back" data-act="exit">${ICON.chev}Done</button><span class="mid">${x.sport==='geo'?'Quiz complete!':'Final whistle!'}</span><span style="min-width:64px"></span></div>
   <section class="card"><h2>${esc(gameName(x.game))} complete!</h2>
@@ -3549,7 +3579,7 @@ function esRunView(){
 function esResultsView(){
   const s=es.result,p=pct(s),quiz=es.game==='quiz';
   const msg=p>=90?'¡Fantástico! You really know these words.':p>=75?'¡Muy bien! A little more practice and every word will stick.':'¡Buen trabajo! Every try builds the skill. Keep going.';
-  const missed=s.items.filter(i=>!i.ok),wins=[...(s.unlocked||[]).map(n=>`New prize: ${n}`),...(s.stop||[]).map(n=>`Your broom reached ${n}!`),...(s.pb?[PB_NOTE]:[]),...(isBirthday()?[BD_NOTE]:[])];
+  const missed=s.items.filter(i=>!i.ok),wins=[...capNotes(),...(s.unlocked||[]).map(n=>`New prize: ${n}`),...(s.stop||[]).map(n=>`Your broom reached ${n}!`),...(s.pb?[PB_NOTE]:[]),...(isBirthday()?[BD_NOTE]:[])];
   return`<div class="navbar"><button class="back" data-act="exit">${ICON.chev}Done</button><span class="mid">¡Buen trabajo!</span><span style="min-width:64px"></span></div>
   <section class="card"><h2>${quiz?'¡Examen completo!':'¡Qué bien!'}</h2>
   <div class="row" style="gap:22px"><div><div class="bigscore">${s.correct}/${s.total}</div><span class="mute">${p}% right</span></div>

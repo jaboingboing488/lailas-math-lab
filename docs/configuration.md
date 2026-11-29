@@ -15,7 +15,7 @@ Everything the service depends on. Update this table when an item is added, repl
 | CI-08 | `sw.js`, `manifest.webmanifest`, icons | Offline use and install | CI-01 to CI-07 |
 | CI-09 | `firestore.rules` | Database access rules (live only after publishing) | CI-11 |
 | CI-10 | `tools/weekly-report.js` | Builds the weekly summary from the history | CI-11 |
-| CI-15 | `tests/` | Release checks with made-up data | CI-01 to CI-06 |
+| CI-15 | `tests/` | Release checks with made-up data (Christmas, rooms, Owl Post, scoring) | CI-01 to CI-06 |
 
 ## Platforms and suppliers
 | ID | Item | Role |

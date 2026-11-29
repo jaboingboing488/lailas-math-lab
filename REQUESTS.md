@@ -18,4 +18,6 @@ Status: **Live** = released and checked in a test browser with the database bloc
 | 2026-11-28 | Christmas decorations come down January 1 | Live |
 | 2026-11-28 | Something to keep the daily streak alive (Owl Post, after Christmas) | Live, starts December 26 |
 | 2026-11-28 | Organise and record the project using ITIL practices | Done: see [docs/](docs/README.md) |
-| 2026-11-28 | Lowest star formulas and daily limits (asked in a separate planning session) | Not built |
+| 2026-11-28 | Lowest star formulas and daily limits | Live, limits apply from November 29 |
+| 2026-11-28 | Taking something out of one room must not change another | Live |
+| 2026-11-28 | Protect the main branch | Done |

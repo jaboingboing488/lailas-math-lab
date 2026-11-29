@@ -42,6 +42,7 @@
 ## Calendar of automatic events
 | When | What |
 |---|---|
+| Every day from November 29, 2026 | Star limits (Eastern time): 250 in all; math 100, spelling 100, Spanish 150, geography 70, sports 70. Football collection bonuses are outside them |
 | Day after Thanksgiving to December 31 | Christmas decorations; tree |
 | To December 24 | Christmas prizes and tree decorations can be won |
 | December 1 to 24 | A present for each day with schoolwork |
