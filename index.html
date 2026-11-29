@@ -4568,13 +4568,13 @@ const MISSIONS={
   review:['Review','review missions',isReview],
   playbook:["Today's Playbook",'full Playbook days',null]
 };
-const DECOR=[['lt_warm','Warm white lights','math',1],['lt_rain','Rainbow lights','math',4],['lt_star','Twinkle star lights','math',8],
-  ['or_cane','Candy canes','spell',1],['or_abc','Letter blocks','spell',4],['or_bauble','Red and gold baubles','spell',8],
+const DECOR=[['lt_warm','Warm white lights','math',1],['lt_rain','Rainbow lights','math',6],['lt_star','Twinkle star lights','math',12],
+  ['or_cane','Candy canes','spell',1],['or_abc','Letter blocks','spell',4],['or_bauble','Red and gold baubles','spell',22],
   ['or_farol','Farolito lanterns','es',1],['or_heart','Papel picado hearts','es',3],['or_poinsettia','Poinsettias','es',6],
   ['or_globe','Little globes','geo',1],['or_orange','Florida oranges','geo',3],['or_snow','Snowflakes','geo',6],
   ['or_soccer','Soccer ball ornaments','sport',1],['or_football','Football ornaments','sport',3],
   ['tr_garland','Gold garland','review',1],['tr_tinsel','Silver tinsel','review',3],['tr_skirt','Tree skirt','review',5],
-  ['tr_bows','Big red bows','playbook',1],['tr_star','Gold star topper','playbook',3]
+  ['tr_bows','Big red bows','playbook',1],['tr_star','Gold star topper','playbook',9]
 ].map(a=>({id:a[0],name:a[1],m:a[2],n:a[3]}));
 function treeCounts(){
   const ss=S.sessions.filter(s=>xmasWinKey(dayKey(s.ts))&&scored(s)),c={},days={};
