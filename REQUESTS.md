@@ -1,0 +1,21 @@
+# Requests
+
+Features the owner has asked for. Add new requests here as they come in. Earlier history is in [docs/changes.md](docs/changes.md).
+
+Status: **Live** = released and checked in a test browser with the database blocked. Nothing here has been confirmed on the child's own devices.
+
+| Date | Request | Status |
+|---|---|---|
+| 2026-11-28 | Unlocked items showing as locked | Live |
+| 2026-11-28 | Christmas prizes and decorations | Live |
+| 2026-11-28 | Rooms that can be arranged: drag anything onto real surfaces | Live |
+| 2026-11-28 | Choose which room each prize goes in; storage drawer | Live |
+| 2026-11-28 | Avatar can be moved, sits and lies down | Live |
+| 2026-11-28 | Map of the states in Geography | Live |
+| 2026-11-28 | Nothing at the Room of Requirement; surprise room at 5,200; new stops and rooms after Graduation, paced for the long term | Live |
+| 2026-11-28 | Full-size Christmas tree decorated with prizes won through different missions | Live (decorations are hung by tapping) |
+| 2026-11-28 | A present under the tree for each December day with work, opened Christmas Day | Live |
+| 2026-11-28 | Christmas decorations come down January 1 | Live |
+| 2026-11-28 | Something to keep the daily streak alive (Owl Post, after Christmas) | Live, starts December 26 |
+| 2026-11-28 | Organise and record the project using ITIL practices | Done: see [docs/](docs/README.md) |
+| 2026-11-28 | Lowest star formulas and daily limits (asked in a separate planning session) | Not built |

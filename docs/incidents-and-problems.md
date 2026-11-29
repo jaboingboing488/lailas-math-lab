@@ -1,0 +1,30 @@
+# Incidents, problems and known errors
+
+An **incident** is a break in the service. A **problem** is the cause. A **known error** is a problem that is understood but not yet removed.
+
+## Incidents
+| ID | Date | What happened | Restored by | Problem |
+|---|---|---|---|---|
+| INC-01 | 2026-10-25 | Weekly report sent with zero sessions: the data pull ran late | Extra pull times and a freshness check; corrected report sent | PRB-01 |
+| INC-02 | 2026-11-28 | Prizes the child had unlocked showed as locked | Release 2b95f49 | PRB-02, PRB-03 |
+| INC-03 | 2026-11-28 | Found in testing, before release: the 3D room could redraw into a corner after a screen-size change | Release 4d2bbad | PRB-04 |
+
+## Problems (closed)
+| ID | Cause | Fix |
+|---|---|---|
+| PRB-01 | The schedule of one system assumed another ran on time | Check data freshness before sending |
+| PRB-02 | A computer only downloaded sessions newer than its newest one, so late uploads were skipped | Whole history checked on every launch; stranded sessions re-uploaded |
+| PRB-03 | Streak and spelling prizes were judged on the current state | Judged on the best ever achieved |
+| PRB-04 | Drawing size was taken while the page element had no width | Skip until it has one; redraw on resize |
+| PRB-05 | Test scripts lived only in temporary folders and were lost | Checks now live in `tests/` and run on every push |
+
+## Known errors (open)
+| ID | Weakness | Workaround | Planned action |
+|---|---|---|---|
+| KE-01 | Not tested on the child's actual devices or on Safari | Refresh each device after a release; report anything odd | Owner check after major releases |
+| KE-02 | A session deleted by hand in the database can be re-uploaded by a device that still holds it (60 days) | Delete on the database after the devices have refreshed | None planned |
+| KE-03 | Present gifts: 24 exist; after they are all opened, later presents show only a message | None needed in the first season | Add gifts before December 2027 |
+| KE-04 | The football season calendar needs a yearly update | Season bar shows it is over | Yearly standard change |
+| KE-05 | Very large rooms can overlap items placed automatically from the drawer | Drag them apart | None planned |
+
+Security items are recorded in the owner's private register, not here.

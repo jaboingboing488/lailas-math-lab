@@ -1,0 +1,9 @@
+# never commit copies of real data, private notes or local clutter
+private/
+data/
+sessions.json
+profile.json
+*.log
+node_modules/
+Thumbs.db
+desktop.ini

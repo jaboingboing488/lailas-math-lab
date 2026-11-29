@@ -1,0 +1,51 @@
+# Runbook
+
+## Rules that are never skipped
+1. **Never touch live data in tests.** Open test pages only with the database blocked. A "Synced" label in a test means it reached live data: stop and check.
+2. **Never re-price or re-lock** something already earned. `tests/baseline-prizes.json` holds the agreed prices.
+3. **Public repository:** no identifying details, no secrets, no copies of the child's data.
+4. Rules changes are published by the owner in the Firebase console.
+
+## Release (change enablement and deployment)
+1. `git pull --rebase` (another session or computer may have released).
+2. Make the change. Raise `?v=` tags for changed scripts (see configuration.md).
+3. `node tests/run.js` must print `ALL CHECKS PASSED`.
+4. For anything visual, look at it in a browser with the database blocked.
+5. Add a row to changes.md, commit with the project's no-reply author, push.
+6. Wait for GitHub Pages, then confirm the new version is being served.
+
+## Roll back
+`git revert <commit>` then push. Never rewrite published history. Saved data is additive, so older versions ignore newer fields.
+
+## Monitoring
+| What | Where |
+|---|---|
+| Release checks | GitHub > Actions > checks |
+| Page is live | Open the site; the home screen shows whether it is synced |
+| Weekly data pull | Private reports repository > Actions |
+| Weekly e-mail | Arrives Sunday evening |
+
+## Continuity
+- Code: GitHub, plus the clone on the owner's computer.
+- Practice history: Firestore, plus a copy on every device that has opened the site.
+- Monthly spreadsheets of sessions are made by the weekly automation.
+- There is no scheduled export of the `profile` document; each device keeps its own copy.
+
+## Service requests (routine)
+| Request | Where |
+|---|---|
+| New spelling list | Parent area on the site, or `index.html` for a built-in list |
+| Add a test date or event | Parent area > calendar |
+| Hide the sports club | Parent area > settings |
+| New feature or prize | Ask the owner; record it in REQUESTS.md |
+
+## Calendar of automatic events
+| When | What |
+|---|---|
+| Day after Thanksgiving to December 31 | Christmas decorations; tree |
+| To December 24 | Christmas prizes and tree decorations can be won |
+| December 1 to 24 | A present for each day with schoolwork |
+| December 25 | Presents open |
+| From December 26, 2026 | Owl Post and streak feathers |
+| Star totals | New rooms at 5,200; 10,000; 16,000; 23,000; 31,000; 40,000; 50,000 |
+| Every 30 days | Content review reminder on the owner's calendar |
