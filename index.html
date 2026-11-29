@@ -387,10 +387,22 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 .giftgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;margin-top:8px}
 .gift{background:var(--card2);border-radius:14px;padding:8px;text-align:center;box-shadow:inset 0 0 0 2px #E3B94F}
 .gift .th{display:block;height:74px}.gift .th svg{width:100%;height:74px}.gift b{display:block}.gift small{opacity:.75}
+.roombox{user-select:none;-webkit-user-select:none}
+.roombox.arranging{touch-action:none;cursor:grab;outline:3px dashed #E3B94F;outline-offset:2px}
+.roombox .obj.sel{filter:drop-shadow(0 0 4px #FFD24D) drop-shadow(0 0 2px #FFD24D)}
+.selbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:var(--card);border-radius:14px;padding:10px 12px;box-shadow:inset 0 0 0 2px #E3B94F}
+.roomtabs .mystery{opacity:.6;font-style:italic}
+.items.drawer .th svg{width:100%;height:100%}
+.surprise{position:fixed;inset:0;z-index:60;background:rgba(10,8,30,.82);display:flex;align-items:center;justify-content:center;padding:20px}
+.surprise .card{max-width:360px;text-align:center;box-shadow:0 0 0 3px #E3B94F}
+.surprise .door{font-size:3.4rem;display:block}
+.surprise .confetti{pointer-events:none}
 :root.hw .hero{box-shadow:inset 0 0 0 2px rgba(255,140,40,.7),var(--shadow)}
 </style>
 </head><body>
 <div id="app"></div>
+<script src="world.js?v=w1"></script>
+<script src="worldprizes.js?v=w1"></script>
 <script>
 "use strict";
 /* ---------- helpers ---------- */
@@ -1048,9 +1060,10 @@ function counterHtml(){
 function journeyNew(before){
   const now=stats().stars;
   return STOPS.filter(p=>p.at>0&&p.at>before&&p.at<=now).map((p,i,a)=>{
+    const room=stopRoom(p);if(room&&p.n==='???')return'a surprise: the '+room.name+' has opened';
     const k=STOPS.indexOf(p),nx=STOPS[k+1];
     if(p.n==='Tower')return'the Tower! A brand new path opens, with '+STOP_FULL[nx.n]+' next';
-    if(p.n==='Graduation')return'the Graduation Feast! A brand new path opens';
+    if(p.n==='Graduation')return'the Graduation Feast! A brand new path opens, and there is a surprise waiting at home';
     return STOP_FULL[p.n]||p.n;
   });
 }
@@ -1094,8 +1107,8 @@ function prizeList(){
   ROOM_G.forEach(g=>g.dup||g.opts.forEach(o=>{if(o.id==='none'||o.id==='mine'||o.xmas||o.pres)return;out.push({key:'r:'+g.k+':'+o.id,x:o,name:o.name+' ('+g.label.toLowerCase()+')',kind:'room',g})}));
   return out;
 }
-function prizeSnap(){const env=prizeEnv();return new Set(prizeList().concat(xmasList()).filter(p=>prizeUnlocked(p.x,env)).map(p=>p.key).concat(treeSnapKeys().map(k=>k[0])))}
-function prizeNew(snap){const env=prizeEnv();return prizeList().concat(xmasList()).filter(p=>!snap.has(p.key)&&prizeUnlocked(p.x,env)).map(p=>p.name).concat(treeSnapKeys().filter(k=>!snap.has(k[0])).map(k=>k[1]))}
+function prizeSnap(){const env=prizeEnv();return new Set(prizeList().concat(xmasList()).filter(p=>prizeUnlocked(p.x,env)).map(p=>p.key).concat(treeSnapKeys().concat(worldSnapKeys()).map(k=>k[0])))}
+function prizeNew(snap){const env=prizeEnv();return prizeList().concat(xmasList()).filter(p=>!snap.has(p.key)&&prizeUnlocked(p.x,env)).map(p=>p.name).concat(treeSnapKeys().concat(worldSnapKeys()).filter(k=>!snap.has(k[0])).map(k=>k[1]))}
 
 /* ---------- run setup ---------- */
 const PRIOR={sub2:3,sub3o:3,sub3t:3,sub3b:3,subz:3,sub32:3,add3:1,word:1.5,miss:1.5,mulA:2,mulB:2,mulC:2,mulD:2,mul10:2,mulE:2,mulmiss:1.5,mulword:1.5,divA:2.5,divB:2.5,divC:2.5,divD:2.5,divmiss:1.5,divword:1.5};
@@ -1547,7 +1560,7 @@ function journeySvg(stars){
   let g=`<line x1="${X(0)}" x2="${X(W-1)}" y1="28" y2="28" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linecap="round"/><line x1="${X(0)}" x2="${rx.toFixed(1)}" y1="28" y2="28" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`;
   V.forEach((p,i)=>{
     const reached=stars>=p.at;
-    g+=`<g opacity="${reached?1:.65}"><circle cx="${X(i)}" cy="28" r="9" fill="${p.c}" stroke="#fff" stroke-width="1.5"/></g><text x="${X(i)}" y="52" text-anchor="middle">${p.n}</text>`;
+    g+=`<g opacity="${reached?1:.65}"><circle cx="${X(i)}" cy="28" r="9" fill="${p.c}" stroke="#fff" stroke-width="1.5"/></g><text x="${X(i)}" y="52" text-anchor="middle">${stopName(p,stars)}</text>`;
   });
   g+=`<g transform="translate(${rx.toFixed(1)} 28)"><path d="M-3-3C-9-12-17-10-15-3C-12-5-7-5-3-3ZM3-3C9-12 17-10 15-3C12-5 7-5 3-3Z" fill="#fff" stroke="#E3B94F" stroke-width="1"/><circle r="5.5" fill="#E3B94F" stroke="#fff" stroke-width="1.4"/></g>`;
   return`<svg viewBox="0 0 300 58" role="img" aria-label="Your broom journey">${g}</svg>`;
@@ -3787,15 +3800,6 @@ function getRoom(av){
   return r;
 }
 function roomCtx(){const env=prizeEnv();return{stars:env.stars,env,has:o=>prizeUnlocked(o,env)}}
-function setRoom(k,v){
-  const g=ROOM_G.find(x=>x.k===k);if(!g)return;
-  const o=g.opts.find(x=>x.id===v);if(!o||!roomCtx(stats()).has(o))return;
-  const a=getAv(),r=getRoom(a);
-  if(k==='poster'){const i=S.posSlot!=null?S.posSlot:Math.max(0,r.posters.indexOf('mine'));r.posters[i]=r.posters[i]===v?'':v}
-  else if(g.multi)r[k]=r[k].includes(v)?r[k].filter(x=>x!==v):[...r[k],v];
-  else r[k]=v;
-  a.room=r;store.set('lmath.avatar',a);touchProfile();render();
-}
 
 /* scene art */
 function patFill(o,id,hs){
@@ -3804,14 +3808,9 @@ function patFill(o,id,hs){
   const inner={stripes:`<rect width="7" height="14" fill="${b}"/>`,dots:`<circle cx="7" cy="7" r="2.6" fill="${b}"/>`,checks:`<rect width="7" height="7" fill="${b}"/><rect x="7" y="7" width="7" height="7" fill="${b}"/>`,stars:star(7,7,3.8,b),hearts:`<path d="M7 11C2 7.5 3 4 5.2 4C6.3 4 7 4.8 7 5.5C7 4.8 7.7 4 8.8 4C11 4 12 7.5 7 11Z" fill="${b}"/>`,cloud:`<circle cx="5" cy="8" r="3" fill="${b}"/><circle cx="9" cy="7" r="3.4" fill="${b}"/>`,scales:`<path d="M0 10Q7 2 14 10M-7 3Q0-5 7 3M7 3Q14-5 21 3" stroke="${b}" stroke-width="1.6" fill="none"/>`,studs:`<circle cx="7" cy="7" r="3.4" fill="${b}"/><circle cx="7" cy="7" r="1.5" fill="${a}" opacity=".4"/>`,...PATX(b,a)}[p]||'';
   return{defs:`<pattern id="${id}" width="14" height="14" patternUnits="userSpaceOnUse"><rect width="14" height="14" fill="${a}"/>${inner}</pattern>`,fill:`url(#${id})`};
 }
-function roomSvg(R,av,LAYS){
+/* the room artwork (moved here unchanged from the old one-piece room) */
+function roomParts(R,av){
   const hs=houseOf(av),by=(arr,id)=>arr.find(o=>o.id===id)||arr[0];
-  const hot=(a,inner)=>`<g class="hot" data-act="roomarea" data-v="${a}">${inner}</g>`;
-  /* LAYS: when given, the room is not drawn. Its decorations are collected by layer instead, for the 3D room (see room3d.js). F is furniture, which the 3D room builds itself. */
-  const F=(a,inner)=>LAYS?'':hot(a,inner);
-  const I=(k,a,inner)=>{if(LAYS){LAYS[k]=(LAYS[k]||'')+inner;return''}return hot(a,inner)};
-  const addL=(k,t)=>{if(LAYS){LAYS[k]=(LAYS[k]||'')+t;return''}return t};
-  const LX=roomLX();
   const sh=patFill(by(SHEETS,R.sheets),'shp',hs),cu=patFill(by(CURTAINS,R.curtains),'cup',hs);
   const wall=by(WALLS,R.wallcol).sw,frame=by(FRAMES,R.frame).sw,deskC=by(DESKS,R.deskcol).sw,dresC=by(DRESSERS,R.dcol).sw;
   const dark=c=>c==='#F4F1FA'?'#D9D3EA':'rgba(0,0,0,.18)';
@@ -3830,37 +3829,7 @@ function roomSvg(R,av,LAYS){
     +`<linearGradient id="pbp" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA3CE"/><stop offset="1" stop-color="#DC3F8D"/></linearGradient>`
     +`<linearGradient id="pbq" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FF86BA"/><stop offset="1" stop-color="#C92F7C"/></linearGradient>`
     +`<linearGradient id="pmb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${mn[2]}"/><stop offset="1" stop-color="${mn[3]}"/></linearGradient>`;
-  let g=`<defs>${sh.defs}${cu.defs}<linearGradient id="skyd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9AD3F5"/><stop offset="1" stop-color="#DDF1FC"/></linearGradient><linearGradient id="skys" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8E72"/><stop offset="1" stop-color="#FFD6A0"/></linearGradient>${EXD}</defs>`;
-  g+=`<rect width="480" height="214" fill="${wall}"/>`;
-  for(let x=0;x<480;x+=24)g+=`<rect x="${x}" width="12" height="206" fill="#fff" opacity=".05"/>`;
-  g+=`<rect width="480" height="214" fill="url(#wl)"/><rect width="480" height="8" fill="#fff" opacity=".55"/><rect y="8" width="480" height="2" fill="#000" opacity=".06"/>`;
-  g+=`<rect y="206" width="480" height="94" fill="url(#fl)"/>`;
-  const FY=[206,222,240,261,286,300];
-  for(let i=0;i<5;i++){
-    g+=`<path d="M0 ${FY[i+1]}H480" stroke="#8E6A45" stroke-width="1.1" opacity=".5"/>`;
-    for(let x=(i%2)*60-60;x<480;x+=120)g+=`<path d="M${x} ${FY[i]}V${FY[i+1]}" stroke="#8E6A45" stroke-width="1" opacity=".4"/>`;
-    for(let x=(i*37)%90+20;x<480;x+=130)g+=`<path d="M${x} ${FY[i]+4}h26" stroke="#fff" stroke-width="1" opacity=".22" stroke-linecap="round"/>`;
-  }
-  g+=`<path d="M164 208L240 208L372 300L84 300Z" fill="url(#beam)"/>`;
-  g+=`<rect y="199" width="480" height="8" fill="#fff" opacity=".92"/><rect y="206" width="480" height="3" fill="#000" opacity=".14"/>`;
-  /* the room is bigger: a nook on the left and a deeper floor in front */
-  {
-    const NX=-LX,NW=LX;
-    let e=`<rect x="${NX}" width="${NW}" height="214" fill="${wall}"/>`;
-    for(let x=NX;x<0;x+=24)e+=`<rect x="${x}" width="12" height="206" fill="#fff" opacity=".05"/>`;
-    e+=`<rect x="${NX}" width="${NW}" height="214" fill="url(#wl)"/><rect x="${NX}" width="${NW}" height="8" fill="#fff" opacity=".55"/><rect x="${NX}" y="8" width="${NW}" height="2" fill="#000" opacity=".06"/>`;
-    e+=`<rect x="${NX}" y="206" width="${NW}" height="124" fill="url(#flx)"/><rect x="0" y="300" width="480" height="30" fill="url(#flx)"/>`;
-    const FY2=[206,222,240,261,286,300,316,330];
-    for(let i=0;i<7;i++){
-      e+=`<path d="M${NX} ${FY2[i+1]}H${i>=5?480:0}" stroke="#8E6A45" stroke-width="1.1" opacity=".5"/>`;
-      for(let x=(i%2)*60-60-360;x<(i>=5?480:0);x+=120)if(x>NX&&(i>=5||x<0))e+=`<path d="M${x} ${FY2[i]}V${FY2[i+1]}" stroke="#8E6A45" stroke-width="1" opacity=".4"/>`;
-    }
-    e+=`<rect x="${NX}" y="199" width="${NW}" height="8" fill="#fff" opacity=".92"/><rect x="${NX}" y="206" width="${NW}" height="3" fill="#000" opacity=".14"/>`;
-    g+=e;
-  }
-  if(halloween())g+=addL('wall',hwBack());
-  if(xmas()){if(LAYS)LAYS.xmas=1;else g+=xmasTrim()}
-  /* window, view, curtains */
+  const defs=`<defs>${sh.defs}${cu.defs}<linearGradient id="skyd" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9AD3F5"/><stop offset="1" stop-color="#DDF1FC"/></linearGradient><linearGradient id="skys" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FF8E72"/><stop offset="1" stop-color="#FFD6A0"/></linearGradient>${EXD}</defs>`;
   const vw=R.view,WX=160,WW=84,WM=WX+WW/2;
   let view=`<rect x="${WX}" y="34" width="${WW}" height="90" fill="${vw==='day'?'url(#skyd)':vw==='sunset'?'url(#skys)':vw==='night'?'#1B2250':'#E4EEF6'}"/>`;
   if(vw==='day')view+=`<circle cx="228" cy="54" r="9" fill="#FFD24D"/><circle cx="184" cy="70" r="7" fill="#fff"/><circle cx="194" cy="68" r="8" fill="#fff"/><rect x="${WX}" y="106" width="${WW}" height="18" fill="#7CCB8A"/>`;
@@ -3869,19 +3838,7 @@ function roomSvg(R,av,LAYS){
   if(vw==='snow')view+=`<rect x="${WX}" y="106" width="${WW}" height="18" fill="#fff"/>`+[[174,50],[192,66],[212,46],[230,78],[182,88],[206,92]].map(p=>`<circle cx="${p[0]}" cy="${p[1]}" r="2.2" fill="#fff"/>`).join('');
   if(vw==='sea')view+=`<rect x="${WX}" y="34" width="${WW}" height="90" fill="#2FA6B8"/><rect x="${WX}" y="104" width="${WW}" height="20" fill="#E8D3A0"/><path d="M172 104Q168 90 174 80M176 104Q182 92 178 84" stroke="#2E8A4F" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M200 64Q208 56 216 64Q208 72 200 64ZM216 64L222 59V69Z" fill="#FF9AC9"/><path d="M184 50Q190 44 196 50Q190 56 184 50ZM196 50L200 46V54Z" fill="#FFD24D"/><circle cx="226" cy="46" r="2.4" fill="none" stroke="#fff"/><circle cx="230" cy="56" r="1.6" fill="none" stroke="#fff"/><circle cx="214" cy="90" r="2" fill="none" stroke="#fff"/>`;
   if(VIEWX[vw])view=VIEWX[vw];
-  g+=I('win','window',view+`<rect x="${WX}" y="34" width="${WW}" height="90" fill="none" stroke="#fff" stroke-width="5"/><path d="M${WM} 34V124M${WX} 79H${WX+WW}" stroke="#fff" stroke-width="3"/><rect x="152" y="124" width="100" height="6" rx="2" fill="#fff"/><rect x="152" y="129" width="100" height="3" rx="1" fill="#000" opacity=".12"/><path d="M164 34L172 124M214 34L206 124" stroke="#fff" stroke-width="5" opacity=".14"/><path d="M144 28H260" stroke="#8A6B4A" stroke-width="4" stroke-linecap="round"/><circle cx="144" cy="28" r="3.4" fill="#E3B94F"/><circle cx="260" cy="28" r="3.4" fill="#E3B94F"/><path d="M148 31H172Q168 82 172 134H148Z" fill="${cu.fill}" stroke="rgba(0,0,0,.12)"/><path d="M232 31H256V134H232Q236 82 232 31Z" fill="${cu.fill}" stroke="rgba(0,0,0,.12)"/><path d="M148 96Q160 100 172 96M232 96Q244 100 256 96" stroke="rgba(0,0,0,.14)" stroke-width="3" fill="none"/>`);
-  /* posters */
-  const POSPOS=[[18,24,40,56],[290,24,52,73],[378,26,40,56],[-112,22,40,56],[-64,22,40,56]];
-  g+=I('wall','walls',R.posters.map((id,i)=>{if(!id)return'';const o=id==='mine'?minePoster(R.mine):POSTERS.find(p=>p.id===id);if(!o)return'';const q=POSPOS[i];
-    return`<g transform="translate(${q[0]} ${q[1]}) scale(${q[2]/40} ${q[3]/56})"><rect x="1.6" y="2.6" width="40" height="56" rx="2" fill="#000" opacity=".16"/><rect width="40" height="56" rx="2" fill="${o.bg}" stroke="#fff" stroke-width="2.5"/>${o.art}<path d="M0 0H26L0 34Z" fill="#fff" opacity=".1"/></g>`}).join(''));
-  /* wall decorations and hanger */
-  let deco='';
-  if(R.walldeco.includes('lights')){if(LAYS)LAYS.lights=1;else{const sw=[],N=LX>124?6:5,W=(480+LX)/N;for(let k=0;k<N;k++){const a=-LX+k*W,b=a+W;sw.push(`${k?'':'M'+a+' 10'}Q${a+W/2} 40 ${b} 10`)}deco+=`<path d="${sw.join('')}" stroke="#6B5A3A" stroke-width="1.2" fill="none"/>`+Array.from({length:N*5},(_,i)=>{const k=Math.floor(i/5),t=(i%5+.5)/5,x=-LX+k*W+t*W,y=10+30*t*(1-t)*2;return`<circle cx="${x.toFixed(1)}" cy="${(y+3).toFixed(1)}" r="3" fill="${['#FFD24D','#FF7BAF','#8FA6F0','#7CCB8A'][i%4]}"/>`}).join('')}}
-  if(R.walldeco.includes('clock'))deco+=`<circle cx="80" cy="100" r="11" fill="#fff" stroke="#8A6B4A" stroke-width="3"/><path d="M80 100V92M80 100L85 102" stroke="#2A1630" stroke-width="2" stroke-linecap="round"/>`;
-  if(R.walldeco.includes('pennants'))deco+=`<path d="M336 100Q406 118 478 100" stroke="#6B5A3A" fill="none"/>`+[344,366,388,410,432,454].map((x,i)=>`<path d="M${x} ${106+Math.sin(i)*3}l9 0l-4.5 14Z" fill="${['#B8283A','#E3B94F','#2B4590','#2E8A4F','#B8283A','#E3B94F'][i]}"/>`).join('');
-  deco+=decoExtra(R)+decoExtra2(R)+xmasDeco(R);
-  g+=I('wall','walls',deco);
-  g+=addL('wall',roomCal());
+  const windowArt=view+`<rect x="${WX}" y="34" width="${WW}" height="90" fill="none" stroke="#fff" stroke-width="5"/><path d="M${WM} 34V124M${WX} 79H${WX+WW}" stroke="#fff" stroke-width="3"/><rect x="152" y="124" width="100" height="6" rx="2" fill="#fff"/><rect x="152" y="129" width="100" height="3" rx="1" fill="#000" opacity=".12"/><path d="M164 34L172 124M214 34L206 124" stroke="#fff" stroke-width="5" opacity=".14"/><path d="M144 28H260" stroke="#8A6B4A" stroke-width="4" stroke-linecap="round"/><circle cx="144" cy="28" r="3.4" fill="#E3B94F"/><circle cx="260" cy="28" r="3.4" fill="#E3B94F"/><path d="M148 31H172Q168 82 172 134H148Z" fill="${cu.fill}" stroke="rgba(0,0,0,.12)"/><path d="M232 31H256V134H232Q236 82 232 31Z" fill="${cu.fill}" stroke="rgba(0,0,0,.12)"/><path d="M148 96Q160 100 172 96M232 96Q244 100 256 96" stroke="rgba(0,0,0,.14)" stroke-width="3" fill="none"/>`;
   const hk=R.hook,oc=OUTFIT[av.outfit]||OUTFIT[0];
   let hang='';
   if(hk==='backpack')hang=`<path d="M118 70C118 56 134 56 134 70" stroke="#6B3E1E" stroke-width="2.6" fill="none" stroke-linecap="round"/><ellipse cx="127" cy="111" rx="17" ry="3" fill="#000" opacity=".12"/><rect x="111" y="66" width="30" height="43" rx="11" fill="url(#pbp)" stroke="#B3236B" stroke-width=".8"/><rect x="114" y="87" width="24" height="17" rx="5" fill="url(#pbq)" stroke="#B3236B" stroke-width=".8"/><path d="M118 95H134" stroke="#fff" stroke-width="1.6" opacity=".7" stroke-linecap="round"/><path d="M115 77H137" stroke="#fff" stroke-width="2" opacity=".75"/><circle cx="126" cy="77" r="2.2" fill="url(#gld)"/><path d="M115 73Q120 69 128 70" stroke="#fff" stroke-width="1.4" fill="none" opacity=".55" stroke-linecap="round"/>`;
@@ -3890,8 +3847,7 @@ function roomSvg(R,av,LAYS){
   if(hk==='jersey')hang=`<path d="M112 72L120 70Q126 78 132 70L140 72L146 84L138 88L138 112L114 112L114 88L106 84Z" fill="#14284B"/><path d="M122 74V112M130 74V112" stroke="#fff" stroke-width="2.2" opacity=".8"/><text x="126" y="102" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" style="font-family:Inter,system-ui,sans-serif">42</text>`;
   if(hk==='flagbelt')hang=`<path d="M112 68Q126 80 140 68V74Q126 86 112 74Z" fill="#2A2F4A"/><rect x="123" y="75" width="7" height="5" rx="1" fill="#E3B94F"/><path d="M114 76L112 94H119L119 80Z" fill="#E5484D"/><path d="M121 80L121 98H128L128 82Z" fill="#FFD24D"/><path d="M130 82L132 96H139L137 78Z" fill="#4C9BD6"/>`;
   if(HANGX[hk])hang=HANGX[hk]();
-  g+=I('wall','walls',`<rect x="104" y="62" width="44" height="7" rx="3" fill="#8A6B4A"/><circle cx="112" cy="65.5" r="2.4" fill="#E3B94F"/><circle cx="140" cy="65.5" r="2.4" fill="#E3B94F"/>${hang}`);
-  /* rug (drawn in a squashed circle so it looks flat on the floor) */
+  const hookArt=`<rect x="104" y="62" width="44" height="7" rx="3" fill="#8A6B4A"/><circle cx="112" cy="65.5" r="2.4" fill="#E3B94F"/><circle cx="140" cy="65.5" r="2.4" fill="#E3B94F"/>${hang}`;
   const rugOf=id=>{const rc=by(RUGS,id).sw;return{
     round:`<circle r="100" fill="${rc}"/><circle r="72" fill="#fff" opacity=".35"/>`,
     oval:`<ellipse rx="120" ry="82" fill="${rc}"/><ellipse rx="90" ry="58" fill="#fff" opacity=".3"/>`,
@@ -3902,9 +3858,6 @@ function roomSvg(R,av,LAYS){
     rainbow:`<ellipse rx="116" ry="80" fill="#E5484D"/><ellipse rx="96" ry="64" fill="#F4B73A"/><ellipse rx="76" ry="48" fill="#27C28A"/><ellipse rx="56" ry="32" fill="#4C9BD6"/><ellipse rx="34" ry="16" fill="#8E5CFF"/>`,
     soccer:`<circle r="100" fill="#fff" stroke="#222" stroke-width="6"/><polygon points="0,-34 32,-10 20,28 -20,28 -32,-10" fill="#222"/><path d="M0 -34V-98M32 -10L96 -30M20 28L58 80M-20 28L-58 80M-32 -10L-96 -30" stroke="#222" stroke-width="6"/>`
   ,...RUGX}[id]||''};
-  const rugShape=rugOf(R.rug);
-  if(LAYS)LAYS.rug=rugShape;else g+=hot('rug',`<g transform="translate(212 281) scale(1.2 .27)">${rugShape}</g>`);
-  /* dresser */
   const dtopOf=list=>{
   let dtop='';
   if(list.includes('mirror'))dtop+=`<ellipse cx="30" cy="131" rx="13" ry="19" fill="#D6ECFB" stroke="#E3B94F" stroke-width="3"/><path d="M24 125Q28 119 34 121" stroke="#fff" stroke-width="2" fill="none"/>`;
@@ -3914,11 +3867,7 @@ function roomSvg(R,av,LAYS){
   if(list.includes('cup'))dtop+=`<g transform="translate(46 152)"><path d="M-8-22H8V-14Q8-8 0-6Q-8-8-8-14Z" fill="#E3B94F" stroke="#A8741A"/><path d="M-8-19H-12Q-12-12-7-12M8-19H12Q12-12 7-12" fill="none" stroke="#A8741A" stroke-width="1.6"/><rect x="-2" y="-6" width="4" height="4" fill="#C8955E"/><rect x="-7" y="-2" width="14" height="2" fill="#6B3E1E"/></g>`;
   dtop+=dtopExtra(list)+dtopExtra2(list)+xmasTop(list);
   return dtop};
-  const dtop=dtopOf(R.dtop);
-  g+=`<ellipse cx="56" cy="222" rx="60" ry="6" fill="#000" opacity=".17"/>`;
-  g+=F('dresser',`<rect x="12" y="214" width="6" height="10" fill="#6B3E1E"/><rect x="94" y="214" width="6" height="10" fill="#6B3E1E"/><rect x="8" y="152" width="96" height="64" rx="5" fill="url(#drg)" stroke="rgba(0,0,0,.14)"/><rect x="8" y="152" width="96" height="6" rx="3" fill="#fff" opacity=".5"/>${[[161,16],[180,15],[198,15]].map(d=>`<rect x="13" y="${d[0]}" width="86" height="${d[1]}" rx="3" fill="rgba(255,255,255,.2)" stroke="${dark(dresC)}" stroke-width="1.2"/><rect x="48" y="${d[0]+d[1]/2-2}" width="16" height="3.8" rx="1.9" fill="url(#gld)"/>`).join('')}`)+I('dtop','dresser',dtop);
-  /* desk */
-  const dk=[285,328,370];
+  const dresserArt=`<rect x="12" y="214" width="6" height="10" fill="#6B3E1E"/><rect x="94" y="214" width="6" height="10" fill="#6B3E1E"/><rect x="8" y="152" width="96" height="64" rx="5" fill="url(#drg)" stroke="rgba(0,0,0,.14)"/><rect x="8" y="152" width="96" height="6" rx="3" fill="#fff" opacity=".5"/>${[[161,16],[180,15],[198,15]].map(d=>`<rect x="13" y="${d[0]}" width="86" height="${d[1]}" rx="3" fill="rgba(255,255,255,.2)" stroke="${dark(dresC)}" stroke-width="1.2"/><rect x="48" y="${d[0]+d[1]/2-2}" width="16" height="3.8" rx="1.9" fill="url(#gld)"/>`).join('')}`;
   const lamp={lamp:`<rect x="-9" y="-4" width="18" height="4" rx="2" fill="#555"/><path d="M0-4V-26L11-36" stroke="#555" stroke-width="2.6" fill="none"/><path d="M5-40L24-35L14-26Z" fill="#E3B94F"/>`,
     starlamp:`<rect x="-8" y="-4" width="16" height="4" rx="2" fill="#555"/><path d="M0-4V-18" stroke="#555" stroke-width="2.6"/>${star(0,-28,13,'#FFD24D')}`,
     moonlamp:`<rect x="-8" y="-4" width="16" height="4" rx="2" fill="#555"/><circle cx="0" cy="-20" r="14" fill="#F6EEDC"/><circle cx="6" cy="-24" r="11" fill="${wall}"/>`}[R.dlamp]||lampX(R.dlamp);
@@ -3926,56 +3875,23 @@ function roomSvg(R,av,LAYS){
     art:`<ellipse cx="0" cy="-5" rx="14" ry="5" fill="#E8D5B0"/><circle cx="-7" cy="-6" r="2" fill="#E5484D"/><circle cx="-1" cy="-7" r="2" fill="#4C9BD6"/><circle cx="5" cy="-6" r="2" fill="#FFD24D"/><path d="M8-6L14-24M12-6L18-20" stroke="#E5484D" stroke-width="2"/>`,
     laptop:`<rect x="-17" y="-4" width="34" height="4" rx="1.5" fill="#B9B4C4"/><rect x="-13" y="-26" width="26" height="22" rx="2" fill="#3A3F5C"/><rect x="-11" y="-24" width="22" height="18" fill="#8FA6F0"/>${star(0,-15,5,'#fff')}`,
     scope:`<rect x="-12" y="-4" width="24" height="4" rx="1.5" fill="#555"/><path d="M-4-4V-14M6-4V-14" stroke="#555" stroke-width="3"/><rect x="-6" y="-30" width="9" height="24" rx="2" transform="rotate(20 0 -18)" fill="#2B4590"/><rect x="-8" y="-12" width="14" height="4" fill="#E3B94F"/>`  ,...DMIDX};
-  const mid=MIDM[R.dmid];
   const RIGHTM={penc:`<rect x="-8" y="-14" width="16" height="14" rx="3" fill="#8E5CFF"/><path d="M-4-14L-6-26M0-14V-28M4-14L6-24" stroke="#E5484D" stroke-width="2.2"/><path d="M0-14V-28" stroke="#FFD24D" stroke-width="2.2"/>`,
     plant:`<rect x="-8" y="-12" width="16" height="12" rx="2" fill="#C8643A"/><path d="M0-12Q-12-22-14-30M0-12Q0-26 0-34M0-12Q12-22 14-30" stroke="#2E8A4F" stroke-width="3.4" fill="none" stroke-linecap="round"/>`,
     photo:`<rect x="-10" y="-26" width="20" height="26" rx="2" fill="#E3B94F"/><rect x="-7" y="-23" width="14" height="20" fill="#D6ECFB"/><circle cx="0" cy="-16" r="4" fill="#F2BE96"/><path d="M-5-6Q0-12 5-6Z" fill="#8E5CFF"/>`,
     snow:`<rect x="-10" y="-5" width="20" height="5" rx="2" fill="#8A6B4A"/><circle cx="0" cy="-17" r="12" fill="rgba(200,230,255,.65)" stroke="#fff"/><circle cx="-4" cy="-18" r="1.4" fill="#fff"/><circle cx="3" cy="-14" r="1.4" fill="#fff"/><circle cx="2" cy="-22" r="1.4" fill="#fff"/>`,
     owlfig:`<ellipse cx="0" cy="-10" rx="9" ry="11" fill="#8A6B4A"/><circle cx="-3.5" cy="-14" r="3" fill="#fff"/><circle cx="3.5" cy="-14" r="3" fill="#fff"/><circle cx="-3.5" cy="-14" r="1.2" fill="#2A1630"/><circle cx="3.5" cy="-14" r="1.2" fill="#2A1630"/><path d="M-1.6-10L0-7.5L1.6-10Z" fill="#E8832A"/>`,
     trophy:`<path d="M-9-28H9V-18Q9-10 0-8Q-9-10-9-18Z" fill="#E3B94F" stroke="#A8741A"/><path d="M-9-25H-14Q-14-17-8-16M9-25H14Q14-17 8-16" fill="none" stroke="#A8741A" stroke-width="1.8"/><rect x="-2" y="-8" width="4" height="5" fill="#C8955E"/><rect x="-8" y="-4" width="16" height="4" rx="1" fill="#6B3E1E"/>`  ,...DRIGHTX};
-  const right=RIGHTM[R.dright];
-  g+=`<ellipse cx="408" cy="219" rx="76" ry="6" fill="#000" opacity=".16"/>`;
-  g+=F('desk',`<g transform="translate(80 0)">${[266,380].map(x=>`<rect x="${x}" y="160" width="9" height="54" rx="1.5" fill="${darken(deskC,.22)}"/><rect x="${x}" y="160" width="3" height="54" fill="#fff" opacity=".22"/><rect x="${x+6.4}" y="160" width="2.6" height="54" fill="#000" opacity=".16"/><rect x="${x-1.5}" y="210" width="12" height="4.5" rx="1.5" fill="${darken(deskC,.4)}"/>`).join('')}<rect x="274" y="196" width="106" height="4" fill="${darken(deskC,.3)}"/><rect x="332" y="161" width="46" height="40" rx="3" fill="${darken(deskC,.16)}" stroke="${darken(deskC,.36)}" stroke-width="1"/>${[[165,16],[183,15]].map(d=>`<rect x="335" y="${d[0]}" width="40" height="${d[1]}" rx="2" fill="${deskC}" stroke="${darken(deskC,.34)}" stroke-width="1"/><rect x="337" y="${d[0]+2}" width="36" height="${d[1]-4}" rx="1.4" fill="none" stroke="#fff" stroke-width=".8" opacity=".3"/><rect x="346" y="${d[0]+d[1]/2-1.6}" width="18" height="3.2" rx="1.6" fill="url(#gld)"/>`).join('')}<rect x="258" y="150" width="138" height="11" rx="3" fill="url(#dkg)"/><rect x="258" y="150" width="138" height="3" rx="1.5" fill="#fff" opacity=".4"/><rect x="258" y="159" width="138" height="2" rx="1" fill="#000" opacity=".18"/><rect x="262" y="161" width="130" height="5" fill="#000" opacity=".14"/></g>`)+I('desk','desk',`<g transform="translate(80 0)"><g transform="translate(${dk[0]} 150)">${lamp}</g><g transform="translate(${dk[1]} 150)">${mid}</g><g transform="translate(${dk[2]} 150)">${right}</g></g>`);
-  /* telescope */
-  if(R.windec.includes('scope'))g+=I('flr','window',`<g transform="translate(10 0)"><path d="M196 168L176 214M196 168L198 216M196 168L220 214" stroke="#6B3E1E" stroke-width="3" stroke-linecap="round"/><g transform="translate(196 168) rotate(32)"><rect x="-6" y="-48" width="12" height="54" rx="4" fill="#2B4590"/><rect x="-7" y="-30" width="14" height="5" fill="#E3B94F"/><rect x="-4" y="-56" width="8" height="10" rx="2" fill="#555"/></g></g>`);
-  g+=addL('flr',windExtra(R));
-  /* globe and other floor things */
-  const F3=LAYS?(LAYS.f3=[]):null,m3=(id,x,y,o)=>{if(!F3)return false;F3.push(Object.assign({id,x,y},o||{}));return true};
-  if(R.floorx.includes('globe')&&!m3('globe',322,214))g+=I('flr','floor',`<g transform="translate(82 0)"><path d="M240 214V196" stroke="#6B3E1E" stroke-width="3"/><ellipse cx="240" cy="214" rx="11" ry="3.5" fill="#6B3E1E"/><circle cx="240" cy="182" r="16" fill="#4C9BD6"/><path d="M230 176Q236 170 242 176Q240 184 234 184ZM244 188Q250 186 252 192Q248 196 244 194Z" fill="#7CCB8A"/><path d="M226 182Q240 196 254 182" stroke="#fff" stroke-width=".8" fill="none" opacity=".6"/></g>`);
-  if(R.floorx.includes('bigplant')&&!m3('bigplant',35,252))g+=I('flr','floor',`<g transform="translate(-70 0)"><rect x="94" y="230" width="22" height="22" rx="3" fill="#C8643A"/><path d="M105 230Q90 212 88 196M105 230Q104 208 104 190M105 230Q120 212 124 198M105 230Q96 220 80 218M105 230Q116 218 130 214" stroke="#2E8A4F" stroke-width="5" fill="none" stroke-linecap="round"/></g>`);
-  if(R.floorx.includes('ball')&&!m3('ball',132,288))g+=I('flr','floor',`<g transform="translate(132 288)"><circle r="9" fill="#fff" stroke="#222" stroke-width="1.4"/><polygon points="0,-3.6 3.4,-1.1 2.1,2.9 -2.1,2.9 -3.4,-1.1" fill="#222"/></g>`);
-  if(R.floorx.includes('beanbag')&&!m3('beanbag',429,286))g+=I('flr','floor',`<g transform="translate(60 0)"><path d="M340 286Q336 252 366 244Q396 252 398 286Z" fill="${accent}"/><path d="M356 250Q366 258 376 250" stroke="rgba(0,0,0,.2)" stroke-width="2" fill="none"/></g>`);
-  g+=I('flr','floor',floorExtra(R)+floorExtra2(R));
-  for(const f of XFLOOR)if(R.floorx.includes(f.id)&&!m3(f.id,f.x,f.y))g+=I('flr','floor',`<g transform="translate(${f.x} ${f.y})">${f.art}</g>`);
-  const LB3=['basket','hamperp','hamperstar','net'];
+  const deskArt=`<g transform="translate(80 0)">${[266,380].map(x=>`<rect x="${x}" y="160" width="9" height="54" rx="1.5" fill="${darken(deskC,.22)}"/><rect x="${x}" y="160" width="3" height="54" fill="#fff" opacity=".22"/><rect x="${x+6.4}" y="160" width="2.6" height="54" fill="#000" opacity=".16"/><rect x="${x-1.5}" y="210" width="12" height="4.5" rx="1.5" fill="${darken(deskC,.4)}"/>`).join('')}<rect x="274" y="196" width="106" height="4" fill="${darken(deskC,.3)}"/><rect x="332" y="161" width="46" height="40" rx="3" fill="${darken(deskC,.16)}" stroke="${darken(deskC,.36)}" stroke-width="1"/>${[[165,16],[183,15]].map(d=>`<rect x="335" y="${d[0]}" width="40" height="${d[1]}" rx="2" fill="${deskC}" stroke="${darken(deskC,.34)}" stroke-width="1"/><rect x="337" y="${d[0]+2}" width="36" height="${d[1]-4}" rx="1.4" fill="none" stroke="#fff" stroke-width=".8" opacity=".3"/><rect x="346" y="${d[0]+d[1]/2-1.6}" width="18" height="3.2" rx="1.6" fill="url(#gld)"/>`).join('')}<rect x="258" y="150" width="138" height="11" rx="3" fill="url(#dkg)"/><rect x="258" y="150" width="138" height="3" rx="1.5" fill="#fff" opacity=".4"/><rect x="258" y="159" width="138" height="2" rx="1" fill="#000" opacity=".18"/><rect x="262" y="161" width="130" height="5" fill="#000" opacity=".14"/></g>`;
   const lbOf=id=>{let lb='';
   if(id==='basket')lb=`<path d="M310 244H346L342 284H314Z" fill="#C8955E"/><path d="M312 256H344M313 268H343" stroke="#A8763F" stroke-width="2"/><path d="M314 244Q324 232 332 244Q340 234 346 244Z" fill="${accent}"/>`;
   if(id==='hamperp')lb=`<rect x="312" y="244" width="32" height="40" rx="6" fill="#F29BBB"/><rect x="309" y="238" width="38" height="9" rx="4" fill="#EE86AA"/><path d="M318 256V280M328 256V280M338 256V280" stroke="#fff" stroke-width="1.4" opacity=".5"/>`;
   if(id==='hamperstar')lb=`<rect x="312" y="244" width="32" height="40" rx="6" fill="#8E5CFF"/><rect x="309" y="238" width="38" height="9" rx="4" fill="#6B4FB5"/>${star(328,265,9,'#FFD24D')}`;
   if(id==='net')lb=`<path d="M312 246H344L350 284H306Z" fill="#fff" opacity=".85" stroke="#14284B" stroke-width="2"/><path d="M312 258L344 278M344 258L312 278M308 270H348" stroke="#14284B" stroke-width="1" opacity=".5"/><circle cx="328" cy="262" r="6" fill="#222" opacity=".25"/>`;
   return lb};
-  if(!(LB3.includes(R.laundry)&&m3('bin:'+R.laundry,84,284)))g+=I('flr','floor',`<g transform="translate(-244 0)">${lbOf(R.laundry)}</g>`);
-  /* the nook: two more poster spots, two shelves, a small rug and a second bin. These hold the same prizes she can win for the rest of the room. */
-  {
-    const plank=(x1,x2,y)=>`<rect x="${x1+2}" y="${y+2}" width="${x2-x1}" height="6" rx="2" fill="#000" opacity=".14"/><rect x="${x1}" y="${y}" width="${x2-x1}" height="6" rx="2" fill="#B98A57" stroke="rgba(0,0,0,.2)"/><rect x="${x1}" y="${y}" width="${x2-x1}" height="2" rx="1" fill="#fff" opacity=".4"/><path d="M${x1+8} ${y+6}V${y+17}L${x1+20} ${y+6}M${x2-8} ${y+6}V${y+17}L${x2-20} ${y+6}" stroke="#7A5530" stroke-width="2.4" fill="none" stroke-linejoin="round"/>`;
-    const at=(art,x,y)=>art?`<g transform="translate(${x} ${y})">${art}</g>`:'';
-    const SH2=162;if(LAYS)LAYS.meta=LAYS.meta||{},LAYS.meta.shelves=[{x1:-112,x2:-12,y:118},{x1:-112,x2:-12,y:SH2}];
-    const pl=(a,b,y)=>LAYS?'':plank(a,b,y);
-    g+=I('nook','nook',pl(-112,-12,118)+at(R.ushelfM!=='none'?MIDM[R.ushelfM]:'',-82,118)+at(R.ushelfR!=='none'?RIGHTM[R.ushelfR]:'',-38,118));
-    g+=I('nook','nook',pl(-112,-12,SH2)+`<g transform="translate(-112 ${SH2}) scale(.78) translate(0 -152)">${dtopOf(R.shelf)}</g>`);
-    if(R.rug2&&R.rug2!=='none'&&LAYS)LAYS.rug2=rugOf(R.rug2);else if(R.rug2&&R.rug2!=='none')g+=I('nook','nook',`<ellipse cx="-62" cy="312" rx="54" ry="10" fill="#000" opacity=".12"/><g transform="translate(-62 308) scale(.5 .12)">${rugOf(R.rug2)}</g>`);
-    if(R.laundry2&&R.laundry2!=='none'&&!(LB3.includes(R.laundry2)&&m3('bin:'+R.laundry2,-72,292)))g+=I('flr','nook',`<g transform="translate(-400 8)">${lbOf(R.laundry2)}</g>`);
-  }
-  if(halloween())g+=addL('flr',hwFront());
-  if(xmas())g+=roomTree(LAYS);
-  /* bed */
   const ac=accent;
   let pil=`<rect x="147" y="153" width="54" height="34" rx="14" fill="#000" opacity=".1"/><rect x="215" y="153" width="54" height="34" rx="14" fill="#000" opacity=".1"/><rect x="146" y="150" width="54" height="34" rx="14" fill="url(#pil)" stroke="#D8D1EA"/><rect x="214" y="150" width="54" height="34" rx="14" fill="url(#pil)" stroke="#D8D1EA"/><path d="M156 164Q173 158 190 164M224 164Q241 158 258 164" stroke="#C9C0E0" stroke-width="1.4" fill="none" stroke-linecap="round"/>`;
-  g+=`<ellipse cx="212" cy="262" rx="112" ry="9" fill="#000" opacity=".2"/>`;
-  g+=F('bed',`<rect x="124" y="114" width="176" height="104" rx="12" fill="url(#frg)"/><rect x="132" y="122" width="160" height="62" rx="8" fill="${dark(frame)}"/><rect x="132" y="122" width="160" height="6" rx="3" fill="#fff" opacity=".2"/><path d="M185 128V184M239 128V184" stroke="#fff" stroke-width="1.2" opacity=".14"/>${pil}`);
-  /* Laila standing on the floor beside the bed */
-  g+=`<ellipse cx="350" cy="291" rx="35" ry="5.2" fill="#000" opacity=".22"/>`;
-  g+=F('closet',bodySvg(av).replace('width="100%" height="100%"','x="312.5" y="164.5" width="75" height="127.5"'));
+  
+  const bedArt=`<rect x="124" y="114" width="176" height="104" rx="12" fill="url(#frg)"/><rect x="132" y="122" width="160" height="62" rx="8" fill="${dark(frame)}"/><rect x="132" y="122" width="160" height="6" rx="3" fill="#fff" opacity=".2"/><path d="M185 128V184M239 128V184" stroke="#fff" stroke-width="1.2" opacity=".14"/>${pil}`;
   let dec='';
   const pr=R.pillows;
   if(pr==='heart')dec=`<path d="M0 12C-22 -6-12 -22 0 -12C12-22 22 -6 0 12Z" fill="${ac}"/>`;
@@ -3984,33 +3900,8 @@ function roomSvg(R,av,LAYS){
   if(pr==='moon')dec=`<circle r="15" fill="${ac}"/><circle cx="7" cy="-4" r="12" fill="url(#shp)" opacity="0"/><path d="M-3-12A13 13 0 1 0 12 6A10 10 0 0 1-3-12Z" fill="#fff" opacity=".6"/>`;
   if(pr==='owl')dec=`<rect x="-14" y="-14" width="28" height="28" rx="10" fill="#B9A38A"/><circle cx="-6" cy="-3" r="5" fill="#fff"/><circle cx="6" cy="-3" r="5" fill="#fff"/><circle cx="-6" cy="-3" r="2" fill="#2A1630"/><circle cx="6" cy="-3" r="2" fill="#2A1630"/><path d="M-2 4L0 8L2 4Z" fill="#E8832A"/>`;
   if(!dec)dec=pillowExtra(pr,ac);
-  if(LAYS)LAYS.dec=dec;else g+=hot('bed',`<rect x="118" y="176" width="188" height="70" rx="14" fill="${sh.fill}" stroke="rgba(0,0,0,.12)"/><rect x="118" y="176" width="188" height="70" rx="14" fill="url(#qlt)"/><rect x="118" y="176" width="188" height="15" rx="7" fill="#fff" opacity=".92"/><path d="M126 192Q212 200 298 192" stroke="rgba(0,0,0,.12)" stroke-width="2" fill="none"/><path d="M150 201Q154 222 148 240M212 203V243M274 201Q270 222 276 240" stroke="rgba(0,0,0,.08)" stroke-width="2" fill="none"/><rect x="116" y="240" width="192" height="14" rx="4" fill="url(#frg)"/><rect x="116" y="240" width="192" height="3" rx="1.5" fill="#fff" opacity=".35"/><rect x="122" y="252" width="8" height="8" fill="${dark(frame)}"/><rect x="294" y="252" width="8" height="8" fill="${dark(frame)}"/>${dec?`<g transform="translate(262 206)">${dec}</g>`:''}`);
-  g+=addL('flr',bdayRoom());
-  if(LAYS){LAYS.defs=g.slice(0,g.indexOf('</defs>')+7);LAYS.meta=Object.assign(LAYS.meta||{},{wall,frame,deskC,dresC,accent,lx:LX,pillow:R.pillows,view:R.view,sheet:`<defs>${sh.defs}</defs><rect width="188" height="70" fill="${sh.fill}"/>`});return LAYS}
-  g+=`<rect x="${-LX}" width="${480+LX}" height="330" fill="url(#vig)" pointer-events="none"/>`;
-  return`<svg class="roomsvg n64" viewBox="${-LX} 0 ${480+LX} 330" role="img" aria-label="Laila's bedroom">${g}</svg>`;
-}
-function roomPanel(area,R,ctx){
-  const out=ROOM_G.filter(g=>g.area===area).map(g=>{
-    let cur,head='';
-    if(g.k==='poster'){
-      const i=S.posSlot!=null?S.posSlot:Math.max(0,R.posters.indexOf('mine'));cur=[R.posters[i]];
-      head=`<div class="seg wrap">${[0,1,2,3,4].map(n=>`<button class="${i===n?'on':''}" data-act="posslot" data-v="${n}">Poster ${n+1}${n>2?' (nook)':''}</button>`).join('')}</div><p class="mute">Choose a spot, then choose a poster. Tap it again to take it down.</p>`+(R.posters[i]==='mine'?mineEditor(R):'');
-    }else cur=g.multi?R[g.k]:[R[g.k]];
-    const btn=o=>{const un=ctx.has(o),on=cur.includes(o.id);
-      const why=un?(on?(g.multi||g.k==='poster'?'In your room. Tap to remove.':'In your room'):'Tap to use'):lockText(o,ctx.env);
-      return`<button class="item ${on?'on':''} ${un?'':'lock'}" ${un?'':'disabled'} data-act="room" data-k="${g.k}" data-v="${o.id}"><b>${o.sw?`<span class="sw" style="background:${o.sw}"></span>`:''}${esc(o.name)}</b><small>${esc(why)}</small></button>`};
-    return`<div class="sect">${g.label}</div>${head}<section class="items">${g.opts.filter(o=>(!o.xmas||xmasWin()||ctx.has(o)||cur.includes(o.id))&&(!o.pres||ctx.has(o)||cur.includes(o.id))).map(btn).join('')}</section>`;
-  }).join('');
-  return out;
-}
-function closetView(){
-  const st=stats(),av=getAv(),R=getRoom(av),ctx=roomCtx(),area=S.roomArea==='tree'&&!treeShown()?'bed':S.roomArea||'bed';
-  const tabs=`<div class="seg wrap">${(treeShown()?[['tree','My tree']]:[]).concat(ROOM_AREAS).map(([k,l])=>`<button class="${area===k?'on':''}" data-act="roomarea" data-v="${k}">${l}</button>`).join('')}</div>`;
-  return nav('My Room')+`<div class="largehead"><h1>My Room</h1><p class="mute">You have <b class="num">${st.stars}</b> stars. Tap something in your room to decorate it. New things unlock as you practice.</p></div>
-  <div class="roombox">${roomSvg(R,av)}</div>${tabs}
-  ${area==='tree'?(treeShown()?(xmas()?treePanel():presentsPanel()):''):area==='closet'?closetPanel():area==='prizes'?prizeBook():roomPanel(area,R,ctx)}
-  <p class="mute" style="padding-inline:6px">Your room and your look sync between homes.</p>`+tabbar('closet');
+  const quiltArt=`<rect x="118" y="176" width="188" height="70" rx="14" fill="${sh.fill}" stroke="rgba(0,0,0,.12)"/><rect x="118" y="176" width="188" height="70" rx="14" fill="url(#qlt)"/><rect x="118" y="176" width="188" height="15" rx="7" fill="#fff" opacity=".92"/><path d="M126 192Q212 200 298 192" stroke="rgba(0,0,0,.12)" stroke-width="2" fill="none"/><path d="M150 201Q154 222 148 240M212 203V243M274 201Q270 222 276 240" stroke="rgba(0,0,0,.08)" stroke-width="2" fill="none"/><rect x="116" y="240" width="192" height="14" rx="4" fill="url(#frg)"/><rect x="116" y="240" width="192" height="3" rx="1.5" fill="#fff" opacity=".35"/><rect x="122" y="252" width="8" height="8" fill="${dark(frame)}"/><rect x="294" y="252" width="8" height="8" fill="${dark(frame)}"/>`;
+  return{hs,sh,cu,wall,frame,deskC,dresC,accent,defs,windowArt,hookArt,rugOf,dtopOf,dresserArt,lamp,MIDM,RIGHTM,deskArt,lbOf,bedArt,pillow:dec,quiltArt};
 }
 
 /* ===== interests: more things to earn. Everything is meant to take real practice. ===== */
@@ -4221,7 +4112,7 @@ function windExtra(R){
   if(R.windec.includes('wn_cactus'))s+=`<g transform="translate(228 124)"><path d="M-7-9H7L5 0H-5Z" fill="#C8643A"/><path d="M-3.4-9V-18Q-3.4-23 0-23T3.4-18V-9Z" fill="#58D68D" stroke="#1F6B3A" stroke-width=".7"/><path d="M-3.4-14Q-8-14-8-18M3.4-12Q8-12 8-16" stroke="#2E8A4F" stroke-width="2.4" fill="none" stroke-linecap="round"/><circle cx="0" cy="-24" r="2" fill="#FF7BAF"/></g>`;
   return hot_('window',s);
 }
-const hot_=(a,s)=>s?`<g class="hot" data-act="roomarea" data-v="${a}">${s}</g>`:'';
+const hot_=(a,s)=>s||'';
 function dtopExtra2(dt){
   let s='';
   if(dt.includes('dt_bee'))s+=`<g transform="translate(96 152)"><rect x="-8" y="-3" width="16" height="3.4" rx="1.4" fill="#8A5A34"/><ellipse cx="0" cy="-10" rx="7.4" ry="6" fill="${'#FFB400'}" stroke="#2A1630" stroke-width=".9"/><path d="M-2-15V-5M2.4-15V-5" stroke="#2A1630" stroke-width="1.6"/><ellipse cx="-2.6" cy="-17" rx="4" ry="2.6" fill="#fff" stroke="#2A1630" stroke-width=".5" transform="rotate(-20 -2.6 -17)"/><ellipse cx="2.6" cy="-17" rx="4" ry="2.6" fill="#fff" stroke="#2A1630" stroke-width=".5" transform="rotate(20 2.6 -17)"/></g>`;
@@ -4380,6 +4271,7 @@ function prizeBook(){
   <div class="pbar big"><i style="width:${Math.round(100*won/list.length)}%"></i></div>
   <p class="mute">The cool prizes come from school work. Every subject has its own track, and its stars only count for that track. Scholar prizes count every school star from math, spelling, Español and geography.</p></section>
   ${xmasBook(env)}
+  ${worldBook(env)}
   ${rows}
   <section class="card"><div class="row between"><h3>Starter, achievement and sports prizes</h3><span class="pill">${rw} of ${rest.length}</span></div><p class="mute">These open with total stars, a streak, or a Sports Club goal.</p></section>`;
 }
@@ -4445,7 +4337,7 @@ function xmasKey(k){
 const xmas=()=>xmasKey(etNow().key);
 const xmasWinKey=k=>xmasKey(k)&&!(+String(k).slice(5,7)===12&&+String(k).slice(8,10)>24);
 const xmasWin=()=>xmasWinKey(etNow().key);
-const roomLX=()=>xmas()?262:124; /* the room grows a corner for the tree at Christmas */
+const roomLX=()=>124;
 const xmasStars=()=>sumStars(S.sessions.filter(s=>!['nfl','soc'].includes(s.mode)&&xmasWinKey(dayKey(s.ts))));
 if(xmas()&&document.documentElement)document.documentElement.classList.add('xmas');
 {
@@ -4469,7 +4361,7 @@ function xmasBook(env){
   return`<section class="card xmascard"><div class="row between"><h3>Christmas prizes</h3><span class="pill">${won} of ${list.length}</span></div>
   <div class="pbar big"><i style="width:${Math.round(100*won/list.length)}%"></i></div>
   <p class="mute">You have <b class="num">${env.xs}</b> Christmas stars. Math, spelling, Español and geography stars earned from Thanksgiving to December 24 count. Prizes you win are yours to keep.</p>
-  <div class="xlist">${list.map(p=>{const un=prizeUnlocked(p.x,env);return`<div class="${un?'on':''}"><b>${un?'✓ ':''}${esc(p.name)}</b><small>${un?'Find it in '+esc(p.where):p.x.xmas+' stars · '+esc(p.where)}</small></div>`}).join('')}</div></section>`;
+  <div class="xlist">${list.map(p=>{const un=prizeUnlocked(p.x,env);return`<div class="${un?'on':''}"><b>${un?'✓ ':''}${esc(p.name)}</b><small>${un?'Find it in My Room, '+esc(p.where):p.x.xmas+' stars · '+esc(p.where)}</small></div>`}).join('')}</div></section>`;
 }
 const XMAS_FACTS=[
   'In Colombia, families light candles and paper lanterns on December 7, the Día de las Velitas, to begin the holiday season.',
@@ -4662,13 +4554,6 @@ function treeSvg(hung){
   DECOR.forEach(d=>{if(d.id!=='tr_skirt'&&hung.includes(d.id))s+=decorFlat(d.id)});
   return s;
 }
-/* the tree and its presents, for the room. In 3D only the list of what to build is handed over. */
-function roomTree(LAYS){
-  const hung=treeHung(),boxes=presBoxes();
-  if(LAYS){LAYS.tree={x:TREE_AT.x,y:TREE_AT.y,decor:hung,boxes};return''}
-  const front=boxes.slice().sort((a,b)=>a.z-b.z).map(b=>`<g transform="translate(${b.x} ${(b.z*.55).toFixed(1)})">${boxSvg(b.c,b.r,b.w,b.h)}</g>`).join('');
-  return`<g class="hot" data-act="roomarea" data-v="tree"><g transform="translate(${TREE_AT.x} ${TREE_AT.y})">${treeSvg(hung)}${front}</g></g>`;
-}
 const treeShown=()=>xmas()||presWaiting().some(presReady)||!!(S.reveal&&S.reveal.length)||!!S.revealExtra;
 
 /* ----- screens ----- */
@@ -4682,7 +4567,7 @@ function giftThumb(g){
 function presentsPanel(){
   const days=presentDays(),waiting=presWaiting(),ready=waiting.filter(presReady),opened=presOpened().length,t=etNow();
   const shown=(S.reveal||[]).map(n=>GIFTS.find(g=>g.n===n)).filter(Boolean);
-  const reveal=shown.length||S.revealExtra?`<section class="card xmascard"><h3>Look what you got!</h3><div class="giftgrid">${shown.map(g=>`<div class="gift"><span class="th">${giftThumb(g)}</span><b>${esc(g.x.name)}</b><small>Find it in ${esc(g.where)}</small></div>`).join('')}</div>${S.revealExtra?`<p>${S.revealExtra} extra golden hug${S.revealExtra>1?'s':''} for working so hard!</p>`:''}</section>`:'';
+  const reveal=shown.length||S.revealExtra?`<section class="card xmascard"><h3>Look what you got!</h3><div class="giftgrid">${shown.map(g=>`<div class="gift"><span class="th">${giftThumb(g)}</span><b>${esc(g.x.name)}</b><small>Find it in ${esc(g.where.replace(/^My Room, .*/,'your drawer'))}</small></div>`).join('')}</div>${S.revealExtra?`<p>${S.revealExtra} extra golden hug${S.revealExtra>1?'s':''} for working so hard!</p>`:''}</section>`:'';
   const todayDone=days.includes(t.key),inDec=t.m===11&&t.d<=24;
   let body;
   if(ready.length)body=`<p><b>Merry Christmas!</b> ${ready.length} present${ready.length>1?'s are':' is'} ready to open.</p><div class="row"><button class="btn giftbtn" data-act="openpres" data-v="one">Open a present</button>${ready.length>1?'<button class="btn tint" data-act="openpres" data-v="all">Open them all</button>':''}</div>`;
@@ -4963,14 +4848,15 @@ function n64Place(svg,low){
   cv.getContext('2d').drawImage(low,0,0);
 }
 let L3=null,L3p=null;
-function lab3d(){return L3p||(L3p=import('./room3d.js?v=xmas2').then(m=>{L3=m.webglOk?m:false;if(L3)setTimeout(()=>{n64Pass();room3dPass()},0);return L3}).catch(e=>{console.warn('3D unavailable',e);L3=false;return false}))}
+function lab3d(){return L3p||(L3p=import('./room3d.js?v=w1').then(m=>{L3=m.webglOk?m:false;if(L3)setTimeout(()=>{n64Pass();room3dPass()},0);return L3}).catch(e=>{console.warn('3D unavailable',e);L3=false;return false}))}
 function room3dPass(){
   const box=document.querySelector('.roombox');
   if(!box){if(L3)L3.unmountRoom();return}
   if(!L3)return;
   if(L3.attachRoom(box))box.classList.add('is3d');
-  const av=getAv(),lay=roomSvg(getRoom(av),av,{});
-  L3.mountRoom(box,{layers:lay,meta:lay.meta,avatar:avatarSpec(av)},a=>{S.roomArea=a;render()}).then(()=>box.classList.add('is3d')).catch(e=>{console.error(e);box.classList.remove('is3d');const f=box.querySelector('svg.roomsvg');if(f)f.style.opacity=1});
+  const sc=scene3d(curRoom());
+  sc.key=JSON.stringify([sc.room,sc.items,sc.meta,sc.lights,sc.xmas,sc.window,sc.back,sc.front,getAv()]);
+  L3.mountScene(box,sc).then(()=>box.classList.add('is3d')).catch(e=>{console.error(e);box.classList.remove('is3d');const f=box.querySelector('svg.roomsvg');if(f)f.style.opacity=1});
 }
 function n64Pass(){
   const dpr=Math.min(2,window.devicePixelRatio||1);
@@ -4985,11 +4871,13 @@ function n64Pass(){
       return;
     }
     if(svg.classList.contains('roomsvg')&&L3)return;
+    if(svg.classList.contains('roomsvg')&&S.arrange){svg.style.opacity=1;return}
     n64Low(svg,Math.round(r.width*dpr),Math.round(r.height*dpr),low=>n64Place(svg,low),()=>{svg.style.opacity=1});
   });
 }
 let n64T=0;window.addEventListener('resize',()=>{clearTimeout(n64T);n64T=setTimeout(n64Pass,150)});
 function render(){
+  if(DRAG&&DRAG.moved&&S.arrange)return; /* never redraw under her finger */
   let h;
   try{h=buildView()}
   catch(e){
@@ -4997,7 +4885,7 @@ function render(){
     try{S.view='home';h=buildView()}
     catch(e2){h='<section class="card"><h2>Something went wrong</h2><p class="mute">Your progress is safe. Tap the button to start again.</p><button class="btn" onclick="location.reload()">Reload</button></section>'}
   }
-  $app.innerHTML=h;
+  $app.innerHTML=h+revealOverlay();
   $app.className=themeClass();
   if(lastView!==S.view){window.scrollTo(0,0);lastView=S.view}
   const a=document.getElementById('ans')||document.getElementById('spin')||document.getElementById('esin');
@@ -5072,6 +4960,7 @@ document.addEventListener('click',e=>{
 function act(a,v,d){
   const r=run;
   if(a.slice(0,2)==='es'&&esAct(a,v))return;
+  if(worldAct(a,v,d))return;
   switch(a){
     case'sethome':S.home=v;store.set('lmath.home',v);S.view='home';render();break;
     case'rehome':S.view='pickhome';render();break;
@@ -5164,18 +5053,16 @@ function act(a,v,d){
     case'fdhear':if(fd){const x=fd.rounds[fd.i];say('Build the '+x.div+'. Tap the 4 teams that play in it.')}break;
     case'nav':S.view=v;if(v!=='parent'){S.unlocked=false}S.pinErr=false;render();break;
     case'av':setAv(d.k,v);break;
-    case'room':setRoom(d.k,v);break;
-    case'roomarea':S.roomArea=v;S.reveal=null;S.revealExtra=0;render();break;
-    case'totree':S.roomArea='tree';S.reveal=null;S.revealExtra=0;S.view='closet';render();break;
+    case'roomarea':S.roomArea=v;S.more=null;S.reveal=null;S.revealExtra=0;render();break;
+    case'totree':{const t=placed().find(o=>o.key==='f:tree');S.room=t?t.room:'bed'}S.roomArea='tree';S.reveal=null;S.revealExtra=0;S.view='closet';render();break;
     case'decor':toggleDecor(v);break;
     case'hangall':hangAll();break;
     case'hangnone':hangNone();break;
     case'openpres':openPresents(v==='all');break;
     case'closettab':S.closetTab=v;render();break;
-    case'opengift':{const a=getAv();if(isBirthday()&&!giftOpened()){a.gifts=[...(a.gifts||[]),giftYear()].slice(-6);store.set('lmath.avatar',a);touchProfile()}render();break}
+    case'opengift':{const a=getAv();if(isBirthday()&&!giftOpened()){a.gifts=[...(a.gifts||[]),giftYear()];store.set('lmath.avatar',a);touchProfile()}render();break}
     case'wearbday':{const a=getAv();if(giftHas()){a.head='bdaycrown';if(!a.extra.includes('bdaysash'))a.extra=[...a.extra,'bdaysash'];store.set('lmath.avatar',a);touchProfile()}render();break}
     case'prizebook':S.roomArea='prizes';S.view='closet';render();break;
-    case'posslot':S.posSlot=Number(v);render();break;
     case'mine':setMine(d.k,v);break;
     case'savepost':{const el=document.getElementById('posText');if(el)setMine('text',el.value);break}
     case'tab':S.tab=v;render();break;
@@ -5211,6 +5098,7 @@ function act(a,v,d){
     {k:'laundry2',area:'nook',dup:1,label:'Nook bin',opts:[E,...LAUNDRY]}
   );
 }
+worldInit();
 render();
 initDb();
 if('serviceWorker' in navigator&&location.protocol==='https:')window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}});
