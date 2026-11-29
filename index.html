@@ -397,12 +397,20 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 .surprise .card{max-width:360px;text-align:center;box-shadow:0 0 0 3px #E3B94F}
 .surprise .door{font-size:3.4rem;display:block}
 .surprise .confetti{pointer-events:none}
+.usmap{width:100%;height:auto;display:block;margin-top:8px}
+.usmap .st{fill:var(--line);stroke:var(--card);stroke-width:1.4;cursor:pointer}
+.usmap .st.t{fill:var(--warn)}.usmap .st.l{fill:var(--gold)}.usmap .st.m{fill:var(--good)}
+.usmap .st.sel{stroke:#E5409B;stroke-width:4}
+.usmap text{fill:#14172A;font-weight:800;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:rgba(255,255,255,.75);stroke-width:2.4px}
+.mapzoom .usmap{max-width:250px;margin-inline:auto}
+.mapinfo{display:flex;flex-direction:column;gap:2px;background:var(--card2);border-radius:14px;padding:10px 12px;margin-top:8px;box-shadow:inset 0 0 0 2px #E5409B}
 :root.hw .hero{box-shadow:inset 0 0 0 2px rgba(255,140,40,.7),var(--shadow)}
 </style>
 </head><body>
 <div id="app"></div>
 <script src="world.js?v=w1"></script>
 <script src="worldprizes.js?v=w1"></script>
+<script src="usmap.js?v=m1"></script>
 <script>
 "use strict";
 /* ---------- helpers ---------- */
@@ -3257,6 +3265,7 @@ function geoView(){
   <section class="modes"><button class="mode" data-act="geostudy"><span class="ic">${ICON.cards}</span><span><h3>State Flash Cards</h3><span class="d">Flip through all 50 states by region. No score.</span></span>${ICON.next}</button></section>
   <div class="sect">Play</div>
   <section class="modes">${Object.entries(GEO_GAMES).filter(([k])=>k!=='gfl').map(([k,x])=>gameBtn(k,x)).join('')}</section>
+  ${mapCard(inf,gi)}
   <div class="sect">Your state passport</div>
   <section class="card"><div class="row between"><span class="mute">Gold means mastered.</span><span class="pill">${gi.st.length} of 50 states</span></div>
     ${REGIONS.map(r=>{const ss=STATES.filter(s=>s.reg===r),n=ss.filter(s=>inf.mastered.has('g:'+s.ab)).length;
@@ -3267,6 +3276,14 @@ function geoView(){
   <div class="sect">Your geography bracelet</div>
   <section class="card">${braceletHtml(geoBadges(gi))}</section>
   ${tabbar('geo')}`;
+}
+/* the map: colored by how well she knows each capital; tap a state to hear it */
+function mapCard(inf,gi){
+  const tag=ab=>inf.level['g:'+ab]||'n',s=STATES.find(x=>x.ab===S.mapSel);
+  const info=s?`<div class="mapinfo"><b>${esc(s.name)}${s.ab==='FL'?' ★':''}</b><span>Capital: <strong>${esc(s.cap)}</strong></span><small class="mute">${s.reg} · ${({m:'Mastered',l:'Learning',t:'Tricky',n:'New'})[tag(s.ab)]||'Learning'}${s.ab==='FL'?' · Our home state!':''}</small></div>`:'<p class="mute">Tap a state to see and hear its capital.</p>';
+  return`<div class="sect">Your map</div><section class="card"><div class="row between"><h3>The United States</h3><span class="pill">${gi.st.length} of 50 mastered</span></div>${usMap(tag,S.mapSel)}${info}
+  <div class="sect" style="padding-inline:0">Close-up: the small northeast states</div><div class="mapzoom">${usMap(tag,S.mapSel,'778 62 166 250','Close-up map of the northeast states')}</div>
+  <div class="legend"><span><i style="background:var(--line)"></i>New</span><span><i style="background:var(--warn)"></i>Tricky</span><span><i style="background:var(--gold)"></i>Learning</span><span><i style="background:var(--good)"></i>Mastered</span></div></section>`;
 }
 function geoStudyView(){
   const f=S.geoReg||'all',open=S.geoOpen||(S.geoOpen=new Set());
@@ -4977,6 +4994,7 @@ function act(a,v,d){
     case'socstudy':S.from='soc';S.view='socstudy';render();break;
     case'soctab':S.socTab=v;render();break;
     case'geostudy':S.from='geo';S.view='geostudy';render();break;
+    case'mapst':{S.mapSel=v;const s=STATES.find(x=>x.ab===v);if(s)say(s.name+'. The capital is '+s.cap);render();break}
     case'georeg':S.geoReg=v;render();break;
     case'geoflip':{const o=S.geoOpen||(S.geoOpen=new Set());if(o.has(v))o.delete(v);else{o.add(v);say(STATES.find(s=>s.ab===v).cap)}render();break}
     case'fbstudy':S.from='fb';S.view='fbstudy';render();break;
