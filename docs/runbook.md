@@ -42,13 +42,14 @@ After changing older room artwork run `node tools/measure-art.js`. The state map
 ## Turning on family sign-in (owner, once, in this order)
 Setup is done on the owner's computer. On any other device the only step is signing in once.
 1. Release this version to both repositories.
-2. On the owner's computer: Parent area > Settings > Family sign-in. The page should say Synced.
+2. On the owner's computer: open the Parent area and sign in (no PIN needed). The page should say Synced.
 3. In the private reports repository add the secrets `FAMILY_EMAIL` and `FAMILY_PASSWORD` (one family account), then run both jobs by hand and see them pass.
-4. Each other device: Parent area > Settings > Family sign-in, once. Check in the Firebase console (Authentication > Users) that each account has signed in.
+4. Each other device: open the Parent area and sign in, once. Check in the Firebase console (Authentication > Users) that each account has signed in.
 5. `node tools/make-signin-rules.js <user ID> [<user ID>]`, then paste the file it names into Firestore > Rules and publish.
 6. The owner's device still says Synced; run both jobs once more.
 
 A device that has not signed in shows "Sign in needed". Its practice stays on it and is sent after it signs in.
+Signing out of a working account is in Parent area > Settings, behind the PIN.
 To undo: publish `firestore.rules` again (a copy is written beside the locked rules). Nothing else needs to change.
 
 ## Service requests (routine)

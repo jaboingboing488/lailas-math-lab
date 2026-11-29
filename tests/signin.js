@@ -19,7 +19,7 @@ const STAND_IN = `globalThis.__calls=[];globalThis.__who='';globalThis.__right=f
 (async () => {
   const dom = { signEmail: { value: ' family@example.com ' }, signPass: { value: 'wrong-pass-123' } };
   const L = open(dom); await tick();
-  L.ev(STAND_IN); L.ev("globalThis.__code='auth/invalid-credential'");
+  L.ev(STAND_IN); L.ev("globalThis.__code='auth/invalid-credential';location.reload=()=>{}");
   await L.ev('initDb()');
   ok(L.ev('S.sync') === 'signin' && L.ev('syncPill()').includes('Sign in needed'), 'a refused read shows "Sign in needed"');
   L.ev("saveSession({ts:Date.now(),mode:'guided',home:'x',total:1,correct:1,secs:5,stars:6,items:[{t:'sub2',ok:1,h:0}]})"); await tick();
@@ -29,12 +29,10 @@ const STAND_IN = `globalThis.__calls=[];globalThis.__who='';globalThis.__right=f
   L.ev('touchProfile()');
   ok(!J(L, "return __calls.includes('profile')"), 'settings are not uploaded over a copy this device has not seen');
   L.ev("S.view='parent';S.tab='settings';S.unlocked=false");
-  ok(!L.ev('parentView()').includes('signEmail'), 'the sign-in boxes are behind the parent PIN');
-  L.ev("act&&0");
-  L.ev('S.unlocked=true');
-  const card = L.ev('signCard()');
-  ok(card.includes('id="signEmail"') && /id="signPass" type="password"/.test(card) && card.includes('has to sign in'), 'the form is in Parent area > Settings, with the password hidden');
-  await L.ev('signIn()'); await tick();
+  const card = L.ev('parentView()');
+  ok(card.includes('id="signEmail"') && /id="signPass" type="password"/.test(card) && card.includes('has to sign in'), 'the Parent area asks for sign-in with no PIN, with the password hidden');
+  ok(card.includes('id="pin"') && !card.includes('id="examLen"') && !card.includes('data-act="famout"'), 'settings stay behind the PIN');
+  L.ev("act('famsign')"); await tick();
   ok(J(L, 'return __calls.filter(Array.isArray)').join() === 'family@example.com,wrong-pass-123', 'it sends what was typed, with spaces trimmed from the email');
   ok(L.ev('signCard()').includes('That email or password is not right.'), 'a wrong password gets a plain message');
   L.ev("__code='auth/requests-from-referer-<b>-are-blocked.'"); await L.ev('signIn()'); await tick();
@@ -43,9 +41,16 @@ const STAND_IN = `globalThis.__calls=[];globalThis.__who='';globalThis.__right=f
   L.ev('__right=true'); await L.ev('signIn()'); await tick();
   ok(L.ev('signCard()').includes('Signed in as') && L.ev('signCard()').includes('cannot open the family history'), 'an account the rules do not list is explained');
   ok(!Object.values(L.mem).some(v => String(v).includes('wrong-pass-123')), 'the password is never stored by the page');
-  L.ev('S.sync="live"'); ok(!L.ev('signCard()').includes('cannot open'), 'a listed account shows only that it is signed in');
+  L.ev("act('famout')"); await tick();
+  ok(J(L, "return __calls.includes('out')"), 'an account that cannot open the history can be signed out with no PIN');
+  L.ev('S.sync="live";S.signMsg="";__calls.length=0'); ok(!L.ev('signCard()').includes('cannot open'), 'a listed account shows only that it is signed in');
+  ok(!/signEmail|signcard/.test(L.ev('parentView()')), 'a signed-in, working device shows only the PIN');
+  L.ev("act('famout')"); await tick();
+  ok(!J(L, "return __calls.includes('out')"), 'signing it out needs the PIN');
+  L.ev("S.unlocked=true;act('famout')"); await tick();
+  ok(J(L, "return __calls.includes('out')"), 'with the PIN it signs out');
   const E = open({ signEmail: { value: '' }, signPass: { value: '' } }); await tick(); E.ev(STAND_IN); await E.ev('initDb()');
-  E.ev('S.unlocked=true'); await E.ev('signIn()');
+  await E.ev('signIn()');
   ok(J(E, 'return __calls.filter(Array.isArray).length') === 0 && E.ev('S.signMsg') === 'Enter the email and the password.', 'nothing is sent when a box is empty');
   const O = open(); await tick(); O.ev('db={canSignIn:false,user:()=>""}');
   ok(!O.ev('signCard()').includes('signEmail') && O.ev('signCard()').includes('when this device is online'), 'no form while sign-in is unavailable');

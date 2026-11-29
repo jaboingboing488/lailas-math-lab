@@ -4777,7 +4777,9 @@ const GIFTS=[];
 function parentView(){
   const head=nav('Parent area')+`<div class="largehead"><h1>Parent area</h1></div>`;
   if(!S.unlocked){
-    return head+`<section class="card"><h3>Enter parent PIN</h3><div class="row"><input class="txt" id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="Parent PIN" style="width:150px"><button class="btn" data-act="unlock">Open</button></div>
+    /* signing in needs no PIN; a device that is signed in and working shows only the PIN */
+    const signing=!(db&&db.user&&db.user())||S.sync==='signin'||S.signMsg;
+    return head+(signing?signCard():'')+`<section class="card"><h3>Enter parent PIN</h3><div class="row"><input class="txt" id="pin" type="password" inputmode="numeric" maxlength="8" autocomplete="off" aria-label="Parent PIN" style="width:150px"><button class="btn" data-act="unlock">Open</button></div>
     ${S.pinErr?'<div class="fb try">That PIN is not right. Try again.</div>':'<p class="mute">The starting PIN is 1234. Change it under Settings.</p>'}</section>`+tabbar('parent');
   }
   const seg=`<div class="seg">${[['progress','Progress'],['log','Practice log'],['settings','Settings']].map(([k,l])=>`<button class="${S.tab===k?'on':''}" data-act="tab" data-v="${k}">${l}</button>`).join('')}</div>`;
@@ -4849,7 +4851,7 @@ function logTab(){
   if(!S.sessions.length)return`<section class="card"><p class="mute">No sessions yet.</p></section>`;
   return`<section class="card"><div class="scroll"><table><thead><tr><th>Date</th><th>Mode</th><th>Score</th><th>Minutes</th><th>Where</th></tr></thead><tbody>${S.sessions.slice(0,60).map(s=>`<tr><td>${new Date(s.ts).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</td><td>${esc(sessName(s))}</td><td class="num">${s.correct}/${s.total} (${pct(s)}%)</td><td class="num">${Math.max(1,Math.round((s.secs||0)/60))}</td><td>${esc(s.home||'')}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
-/* ---------- family sign-in (Parent area, behind the PIN) ---------- */
+/* ---------- family sign-in (Parent area; no PIN to sign in, PIN to sign out of a working account) ---------- */
 const SIGN_ERR={'auth/invalid-credential':'That email or password is not right.','auth/wrong-password':'That email or password is not right.','auth/user-not-found':'That email or password is not right.','auth/invalid-email':'That is not an email address.','auth/too-many-requests':'Too many tries. Wait a few minutes.','auth/operation-not-allowed':'Email sign-in is not switched on in Firebase yet.','auth/network-request-failed':'No connection. Try again when online.'};
 function signCard(){
   const who=db&&db.user?db.user():'',ready=!!(db&&db.canSignIn);
@@ -5053,7 +5055,7 @@ function render(){
   if(lastView!==S.view){window.scrollTo(0,0);lastView=S.view}
   const a=document.getElementById('ans')||document.getElementById('spin')||document.getElementById('esin');
   if(a&&!a.disabled)a.focus({preventScroll:true});
-  const p=document.getElementById('pin');if(p)p.focus({preventScroll:true});
+  const p=document.getElementById('pin');if(p&&!document.getElementById('signEmail'))p.focus({preventScroll:true});
   n64Pass();
   room3dPass();
   autoRead();
@@ -5231,8 +5233,8 @@ function act(a,v,d){
     case'savepost':{const el=document.getElementById('posText');if(el)setMine('text',el.value);break}
     case'tab':S.tab=v;render();break;
     case'unlock':{const el=document.getElementById('pin');if(el&&el.value===String(S.settings.pin)){S.unlocked=true;S.pinErr=false}else S.pinErr=true;render();break}
-    case'famsign':if(S.unlocked)signIn();break;
-    case'famout':if(S.unlocked)signOut();break;
+    case'famsign':signIn();break;
+    case'famout':if(S.unlocked||S.sync==='signin')signOut();break;
     case'saveSettings':{
       const n=Number(document.getElementById('examLen').value),np=document.getElementById('newPin').value.trim();
       S.settings.examLen=n;S.settings.examTimer=document.getElementById('examTimer').value!=='off';S.settings.football=document.getElementById('fbOn').value!=='off';{const ar=document.getElementById('autoRead');if(ar)S.settings.autoRead=ar.value==='on'}if(/^\d{4,8}$/.test(np))S.settings.pin=np;

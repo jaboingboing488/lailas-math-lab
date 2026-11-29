@@ -42,7 +42,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++ 
     const until = async (e, secs) => { for (let i = 0; i < secs * 2; i++) { try { if (await B.ev(e)) return true } catch (x) { } await sleep(500) } return false };
     ok(await until("location.href.startsWith('" + SITE + "')&&typeof S==='object'&&!!db&&db.canSignIn", 60), 'the page loads under its real address with Google\'s sign-in library');
     if (await B.ev('S.sync') === 'live') throw new Error('STOP: the database is reachable');
-    await B.ev("S.home='x';S.view='parent';S.tab='settings';S.unlocked=true;render()");
+    await B.ev("S.home='x';S.view='parent';S.unlocked=false;render()");
     await until("!!document.getElementById('signEmail')", 20);
     await B.ev(`(()=>{document.getElementById('signEmail').value=${JSON.stringify(EMAIL)};document.getElementById('signPass').value=${JSON.stringify(PASSWORD)};document.querySelector('[data-act=famsign]').click()})()`);
     await until("!!S.signMsg&&S.signMsg!=='Signing in...'", 40); await sleep(1500);
