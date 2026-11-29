@@ -1,0 +1,20 @@
+name: health
+
+# Once a day: the published site loads and matches the repository. A failed run makes GitHub notify the owner.
+on:
+  schedule:
+    - cron: '23 11 * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: The published site matches the repository
+        run: node tools/health.js site https://jaboingboing488.github.io/lailas-math-lab/ .

@@ -1,0 +1,36 @@
+name: Nightly backup and data health
+
+# A full copy of the practice history and profile, every night. Read-only on the database. Then a check that the backup
+# and the weekly report are fresh. A failed run makes GitHub notify the owner.
+on:
+  schedule:
+    - cron: '41 6 * * *'
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency: data-jobs
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Back up
+        env:
+          FAMILY_EMAIL: ${{ secrets.FAMILY_EMAIL }}
+          FAMILY_PASSWORD: ${{ secrets.FAMILY_PASSWORD }}
+        run: node scripts/backup.js backups
+      # saved even after a failure, so a set-aside "suspect" copy is kept for a look
+      - name: Save
+        if: always()
+        run: |
+          [ -d backups ] || exit 0
+          git config user.name "nightly-backup"
+          git config user.email "actions@users.noreply.github.com"
+          git add backups
+          git diff --cached --quiet || { git commit -m "Backup $(date -u +%F)" && git pull --rebase && git push; }
+      - name: The backup and the weekly report are fresh
+        run: node scripts/health.js data .

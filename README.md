@@ -19,9 +19,9 @@ Third-grade practice that a child wants to come back to. Static site, no build s
 | `room3d.js`, `vendor/` | 3D room (three.js) |
 | `usmap.js`, `owl.js` | State map, Owl Post |
 | `sw.js`, `manifest.webmanifest`, icons | Offline and install |
-| `firestore.rules` | Database rules |
-| `tools/weekly-report.js` | Weekly summary |
-| `tests/` | Release checks (made-up data) |
+| `firestore.rules`, `firestore.signin.rules` | Database rules: current, and locked to family sign-in |
+| `tools/` | Weekly summary, backup, restore, health check, job files for the private reports repository |
+| `tests/` | Release checks (made-up data), browser checks, local sign-in and rules tests |
 | `docs/` | Service records: configuration, changes, incidents, runbook, improvements |
 | `REQUESTS.md` | What has been asked for |
 

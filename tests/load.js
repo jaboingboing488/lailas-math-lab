@@ -33,7 +33,7 @@ module.exports = function load(html, opts) {
     removeItem: k => { delete mem[k] }, clear: () => { for (const k in mem) delete mem[k] }
   };
   const el = stub();
-  const document = new Proxy({}, { get: (t, k) => (k === 'getElementById' ? () => el : k === 'querySelectorAll' ? () => [] : k === 'querySelector' ? () => null : el) , set: () => true});
+  const document = new Proxy({}, { get: (t, k) => (k === 'getElementById' ? id => (opts.dom && opts.dom[id]) || el : k === 'querySelectorAll' ? () => [] : k === 'querySelector' ? () => null : el) , set: () => true});
   const ctx = {
     console, Date: FakeDate, Math, JSON, Intl, localStorage, document,
     window: stub(), navigator: {}, location: { protocol: 'http:', search: '', hash: '', href: '' }, history: stub(),

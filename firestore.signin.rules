@@ -1,3 +1,6 @@
+// LOCKED rules (family sign-in required). The owner publishes them in the Firebase console, only after every device
+// AND the data jobs can sign in. To go back, publish firestore.rules.
+// The account IDs are not stored in this public file: tools/make-signin-rules.js fills them into a private copy.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -18,6 +21,18 @@ service cloud.firestore {
         && d.items is list && d.items.size() == d.total;
     }
 
+    // Only the listed family accounts may read or write. Anyone may be able to create an account, so the
+    // account's user ID is checked, not just that someone is signed in.
+    function family() { return request.auth != null && request.auth.uid in [__FAMILY_UIDS__]; }
+
+    // Practice history: new sessions can be added but never changed or removed, and reads are capped at 1000 at a time.
+    match /sessions/{id} {
+      allow get: if family();
+      allow list: if family() && request.query.limit <= 1000;
+      allow create: if family() && valid(request.resource.data, id);
+      allow update, delete: if false;
+    }
+
     function validProfile(d) {
       return d.keys().hasOnly(['avatar','topics','splist','lists','updated'])
         && d.keys().hasAll(['avatar','topics','splist','lists','updated'])
@@ -30,28 +45,11 @@ service cloud.firestore {
         && d.updated < request.time.toMillis() + 86400000;
     }
 
-    // The private family path. Replace __FAMILY_KEY__ only in the copy pasted into the console, never in this file.
-    function family(key) { return key == '__FAMILY_KEY__'; }
-    match /fam/{key}/sessions/{id} {
-      allow get: if family(key);
-      allow list: if family(key) && request.query.limit <= 1000;
-      allow create: if family(key) && valid(request.resource.data, id);
-      allow update, delete: if false;
-    }
-    match /fam/{key}/profile/{id} {
-      allow read: if family(key);
-      allow create, update: if family(key) && id == 'laila' && validProfile(request.resource.data);
-      allow delete: if false;
-    }
-    // STEP 1: the original place can still be read, so each device can copy it across. Nothing new is written there.
-    match /sessions/{id} {
-      allow get: if true;
-      allow list: if request.query.limit <= 1000;
-      allow write: if false;
-    }
+    // One shared look-and-settings document.
     match /profile/{id} {
-      allow read: if true;
-      allow write: if false;
+      allow read: if family();
+      allow create, update: if family() && id == 'laila' && validProfile(request.resource.data);
+      allow delete: if false;
     }
 
     match /{other=**} { allow read, write: if false; }

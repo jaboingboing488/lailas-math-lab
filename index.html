@@ -2,6 +2,8 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#7A1220">
 <meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline' https://www.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob: https://www.google.com/images/cleardot.gif; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; base-uri 'none'; manifest-src 'self'; worker-src 'self'; form-action 'none'; object-src 'none'">
 <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js","three/addons/":"./vendor/addons/"}}</script>
 <meta name="description" content="Practice math, spelling, sports and geography.">
 <meta name="mobile-web-app-capable" content="yes">
@@ -779,73 +781,71 @@ function cleanSession(id,d){
   return{id:String(id),ts:cleanNum(d.ts),mode:d.mode,home:cleanTxt(d.home,20),correct:cleanNum(d.correct),total:cleanNum(d.total),secs:cleanNum(d.secs),stars:cleanNum(d.stars),items};
 }
 const FB_CONFIG={apiKey:"AIzaSyBAAlH6P0UmkgMhB1FDXyLNZHQTO-XpKzk",authDomain:"lailas-math-lab.firebaseapp.com",projectId:"lailas-math-lab",storageBucket:"lailas-math-lab.firebasestorage.app",messagingSenderId:"239119121120",appId:"1:239119121120:web:d01dd2cf1d3bdc4285ae85"};
-/* ---------- the private family link ----------
-   Opening the site once from a link ending in #fam=KEY remembers the key on that device. The history and profile then
-   live under that private path in the database. The key is never in this code. Without a link nothing changes. */
-const FAM_RE=/^[A-Za-z0-9]{24,64}$/;
-function readFamilyLink(){
-  const m=/[#&]fam=([A-Za-z0-9]{24,64})(?![A-Za-z0-9])/.exec(String(location.hash||''));
-  if(!m)return;
-  if(store.get('lmath.fam','')!==m[1]){store.set('lmath.fam',m[1]);store.set('lmath.fullDay','')}
-  try{history.replaceState(null,'',location.pathname+location.search)}catch(e){}
-}
-const famKey=()=>{const k=store.get('lmath.fam','');return typeof k==='string'&&FAM_RE.test(k)?k:''};
-const dbPath=(name,key)=>key?['fam',key,name]:[name];
-/* the first time a device has the key: copy anything the private place is missing from the original one. Adds only. */
-async function moveToFamily(){
-  const key=famKey();
-  if(!key||!db||!db.legacy||store.get('lmath.famMoved','')===key)return false;
-  const have=new Set((await db.legacy.mine()).map(d=>d.id));
-  let refused=0;
-  for(const d of await db.legacy.sessions())if(!have.has(d.id)){try{await db.save(d.data)}catch(e){refused++}}
-  if(refused)throw new Error(refused+' sessions were not accepted yet');
-  if(!await db.legacy.myProfile()){const p=await db.legacy.profile();if(p)await db.saveProfile(p)}
-  store.set('lmath.famMoved',key);return true;
-}
+/* ---------- connecting to the family's database ---------- */
+/* Tests point the page at stand-in services on this computer by setting window.__EMU. It works only on localhost. */
+const emuSetup=()=>/^(127\.0\.0\.1|localhost)$/.test(String(location.hostname))&&window.__EMU?window.__EMU:null;
 async function loadFirestore(){
+  const emu=emuSetup();
+  /* automated browsers (tests, screenshots) can never reach the real family data */
+  if(!emu&&(window.__NODB||navigator.webdriver||/HeadlessChrome/i.test(String(navigator.userAgent))))throw new Error('sync is off in test browsers');
   const V='10.12.2',B='https://www.gstatic.com/firebasejs/'+V+'/';
   const [A,F]=await Promise.all([import(B+'firebase-app.js'),import(B+'firebase-firestore.js')]);
-  const fs=F.getFirestore(A.initializeApp(FB_CONFIG)),key=famKey();
-  const list=F.collection(fs,...dbPath('sessions',key)),prof=F.doc(fs,...dbPath('profile',key),'laila');
-  /* every session in a place, 500 at a time */
-  const all=async ref=>{const out=[];let before=null;for(;;){const parts=[F.orderBy('ts','desc'),F.limit(500)];if(before!=null)parts.unshift(F.where('ts','<',before));const docs=(await F.getDocs(F.query(ref,...parts))).docs;docs.forEach(d=>out.push({id:d.id,data:d.data()}));if(docs.length<500)return out;before=docs[docs.length-1].data().ts}};
-  const one=async ref=>{const s=await F.getDoc(ref);return s.exists()?s.data():null};
+  const app=A.initializeApp(emu?{apiKey:'demo-key',projectId:emu.project,authDomain:emu.project+'.firebaseapp.com'}:FB_CONFIG);
+  /* if the sign-in part cannot load, syncing carries on without it */
+  let U=null,auth=null;
+  try{
+    U=await import(B+'firebase-auth.js');
+    auth=U.initializeAuth(app,{persistence:[U.indexedDBLocalPersistence,U.browserLocalPersistence]});
+    if(emu)U.connectAuthEmulator(auth,emu.auth,{disableWarnings:true});
+    /* wait (briefly) for a saved sign-in to come back before asking the database anything */
+    await new Promise(done=>{let off=null,seen=false;off=U.onAuthStateChanged(auth,()=>{seen=true;done();if(off)off()});if(seen)off();setTimeout(done,4000)});
+  }catch(e){auth=null}
+  const fs=F.getFirestore(app);
+  if(emu)F.connectFirestoreEmulator(fs,emu.db.host,emu.db.port);
+  const list=F.collection(fs,'sessions'),prof=F.doc(fs,'profile','laila');
   return{
-    recent:(since,ok,err)=>F.onSnapshot(F.query(list,F.where('ts','>',since),F.orderBy('ts','desc'),F.limit(1000)),ok,err),
-    older:async(before,n)=>(await F.getDocs(F.query(list,F.where('ts','<',before),F.orderBy('ts','desc'),F.limit(n)))).docs,
+    canSignIn:!!auth,
+    user:()=>auth&&auth.currentUser?auth.currentUser.email||'a family account':'',
+    signIn:(email,pass)=>U.signInWithEmailAndPassword(auth,email,pass),
+    signOut:()=>U.signOut(auth),
+    /* the metadata changes tell the page when the server has really answered and when a waiting upload has arrived */
+    recent:(since,ok,err)=>F.onSnapshot(F.query(list,F.where('ts','>',since),F.orderBy('ts','desc'),F.limit(1000)),{includeMetadataChanges:true},ok,err),
+    fetchPage:async(after,size)=>(await F.getDocsFromServer(F.query(list,F.orderBy('ts','desc'),...(after?[F.startAfter(after)]:[]),F.limit(size)))).docs,
     save:s=>F.setDoc(F.doc(list,s.id),s),
     profile:(ok,err)=>F.onSnapshot(prof,ok,err),
-    saveProfile:p=>F.setDoc(prof,p),
-    legacy:key?{sessions:()=>all(F.collection(fs,'sessions')),mine:()=>all(list),profile:()=>one(F.doc(fs,'profile','laila')),myProfile:()=>one(prof)}:null
+    saveProfile:p=>F.setDoc(prof,p)
   };
 }
 const QUIET_VIEWS=['run','sprun','esrun','nqrun','fdrun'];
-async function backfillHistory(){
-  /* older sessions, 500 at a time, only when this device has never had the full history */
-  try{
-    let guard=0;
-    for(;;){
-      const oldest=Math.min(...[...histMap.values()].map(s=>s.ts));
-      const docs=await db.older(oldest,500);
-      const got=docs.map(d=>cleanSession(d.id,d.data())).filter(Boolean);
-      got.forEach(s=>histMap.set(s.id,s));hcPut(got);
-      if(docs.length<500||++guard>40)break;
-    }
-    store.set('lmath.histFull',1);
-    syncDbSessions();refreshSessions();saveLocalCopy();
-    if(!QUIET_VIEWS.includes(S.view))render();
-  }catch(e){}
+/* syncing never redraws a round in progress, or a parent form someone is typing into */
+function syncRender(){
+  if(QUIET_VIEWS.includes(S.view))return;
+  if(S.view==='parent'&&['signEmail','signPass','newPin','evTitle','listName'].some(id=>{const el=document.getElementById(id);return el&&el.value}))return;
+  render();
 }
-/* send up anything this computer is holding that the shared database does not have: waiting sessions, and recent ones that got stranded */
-function uploadMissing(snap){
-  const there=new Set(snap.docs.map(d=>d.id));
-  const floor=snap.docs.length<1000?0:Math.min(...snap.docs.map(d=>cleanNum(d.data().ts)));
+/* "permission denied" on a read means the database now asks for a family sign-in */
+function syncFail(e){S.sync=e&&e.code==='permission-denied'?'signin':'local';syncRender()}
+const PAGE=500;
+async function pageAll(getPage){
+  const out=[];let after=null;
+  for(let n=0;n<400;n++){const docs=await getPage(after,PAGE);out.push(...docs);if(docs.length<PAGE)break;after=docs[docs.length-1]}
+  return out;
+}
+function takeDocs(docs){
+  const got=docs.map(d=>cleanSession(d.id,d.data())).filter(Boolean);
+  got.forEach(s=>histMap.set(s.id,s));
+  /* a session only stops waiting once the shared database really has it */
+  docs.forEach(d=>{if(!(d.metadata&&d.metadata.hasPendingWrites))pending.delete(d.id)});
+  hcPut(got);syncDbSessions();refreshSessions();saveLocalCopy();
+}
+/* after reading everything: send up what this computer holds that the shared database does not (waiting sessions, and recent ones that got stranded) */
+function uploadMissing(there){
   const mine=new Map([...histMap.values(),...store.get('lmath.sessions',[])].map(s=>[s.id,s]));
   const recent=Date.now()-60*86400000;
-  mine.forEach(s=>{if(!there.has(s.id)&&s.ts>floor&&(pending.has(s.id)||s.ts>recent)){pending.add(s.id);pushSession(s)}});
+  mine.forEach(s=>{if(!there.has(s.id)&&(pending.has(s.id)||s.ts>recent)){pending.add(s.id);pushSession(s)}});
   saveLocalCopy();
 }
-/* between full checks: send again anything still waiting that the last two weeks should have held */
+/* between full reads: send again anything still waiting that the last two weeks should have held */
 function resendWaiting(snap,since){
   const there=new Set(snap.docs.map(d=>d.id));
   new Map([...histMap.values(),...store.get('lmath.sessions',[])].map(s=>[s.id,s])).forEach(s=>{if(pending.has(s.id)&&s.ts>since&&!there.has(s.id))pushSession(s)});
@@ -854,41 +854,37 @@ async function initDb(){
   HC.db=await hcOpen();
   if(HC.db){
     const c=(await hcAll(HC.db)).map(x=>cleanSession(x.id,x)).filter(Boolean);
-    if(c.length){c.forEach(s=>histMap.set(s.id,s));syncDbSessions();refreshSessions();if(!QUIET_VIEWS.includes(S.view))render()}
+    if(c.length){c.forEach(s=>histMap.set(s.id,s));syncDbSessions();refreshSessions();syncRender()}
   }
   try{db=await loadFirestore()}catch(e){db=null}
   if(!db){S.sync='local';render();return}
-  /* if the copy cannot run yet (rules not published), it is tried again at the next launch */
-  try{await moveToFamily()}catch(e){console.warn('family move not done yet',e&&e.code||e)}
   try{
     initProfileSync();
-    /* The whole history is checked once a day on each computer, and on a computer that does not have it yet. Other
-       launches ask for the last two weeks. The daily full check is what catches practice another computer uploaded very late. */
-    const today=dayKey(Date.now()),newest=histMap.size?Math.max(...[...histMap.values()].map(s=>s.ts)):0;
-    const full=!(HC.db&&store.get('lmath.histFull',0)&&newest)||store.get('lmath.fullDay','')!==today;
-    const since=full?0:newest-14*86400000;
-    let first=true,checked=false;
+    /* Once a day on each computer, and on a computer that does not have it yet, the whole history is read page by page.
+       That is what catches practice another computer uploaded very late. */
+    const today=dayKey(Date.now());
+    if(db.fetchPage&&(!histMap.size||!store.get('lmath.histFull',0)||store.get('lmath.fullDay','')!==today)){
+      try{
+        const docs=await pageAll(db.fetchPage);
+        takeDocs(docs);
+        store.set('lmath.histFull',1);store.set('lmath.fullDay',today);
+        uploadMissing(new Set(docs.map(d=>d.id)));
+        syncRender();
+      }catch(e){if(e&&e.code==='permission-denied')return syncFail(e);/* otherwise no connection: tried again next launch */}
+    }
+    /* then new practice is listened for, from two weeks before the newest session held */
+    const newest=histMap.size?Math.max(...[...histMap.values()].map(s=>s.ts)):0;
+    const since=store.get('lmath.histFull',0)&&newest?newest-14*86400000:0;
+    let checked=false;
     db.recent(since,snap=>{
+      const was=S.sync,cached=!!(snap.metadata&&snap.metadata.fromCache);
       /* an answer from this device's own memory (offline) is not a sync */
-      S.sync=snap.metadata&&snap.metadata.fromCache?'local':'live';
-      const got=snap.docs.map(d=>cleanSession(d.id,d.data())).filter(Boolean);
-      got.forEach(s=>histMap.set(s.id,s));
-      /* a session only stops waiting once the shared database really has it */
-      snap.docs.forEach(d=>{if(!(d.metadata&&d.metadata.hasPendingWrites))pending.delete(d.id)});
-      hcPut(got);
-      syncDbSessions();
-      refreshSessions();saveLocalCopy();
-      if(!checked&&!(snap.metadata&&snap.metadata.fromCache)){
-        checked=true;
-        if(full){uploadMissing(snap);store.set('lmath.fullDay',today)}else resendWaiting(snap,since);
-      }
-      if(!QUIET_VIEWS.includes(S.view))render();
-      if(first&&full){
-        first=false;
-        if(!(HC.db&&store.get('lmath.histFull',0))){if(snap.docs.length<1000)store.set('lmath.histFull',1);else if(db.older)backfillHistory()}
-      }
-    },()=>{S.sync='local';render()});
-  }catch(e){S.sync='local';render()}
+      S.sync=cached?'local':'live';
+      takeDocs(snap.docs);
+      if(!checked&&!cached){checked=true;resendWaiting(snap,since)}
+      if(S.sync!==was||!snap.docChanges||snap.docChanges().length)syncRender();
+    },syncFail);
+  }catch(e){syncFail(e)}
 }
 /* look, topics, chosen word list and custom lists follow Laila between homes (newest change wins) */
 const PROFILE_SAFE=['home','math','spell','fb','club','soc','geo','closet'];
@@ -897,7 +893,8 @@ function profileData(){return{avatar:getAv(),topics:S.topics,splist:String(S.spl
    A device only uploads after it has seen the cloud copy, and remembers the last synced copy to tell what it changed. */
 let remoteSeen=false;
 const PBASE='lmath.profileBase',PDIRTY='lmath.profileDirty';
-const pSame=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+const pText=v=>JSON.stringify(v,(k,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.keys(x).sort().reduce((o,y)=>(o[y]=x[y],o),{}):x);
+const pSame=(a,b)=>pText(a)===pText(b);
 const pObj=x=>x&&typeof x==='object'&&!Array.isArray(x);
 const P_POS=['posters'];
 function m3(b,l,r,key){
@@ -949,6 +946,8 @@ function reconcileProfile(p){
   m.topics=m.topics.slice(0,5);m.lists=(m.lists||[]).slice(0,10);
   if(!pObj(m.avatar)||Object.keys(m.avatar).length>40)m.avatar=loc.avatar;
   adoptProfile(m);
+  /* nothing of this device's is missing from the shared copy: take it as saved instead of writing it again */
+  if(pSame(m,pCore(p))){store.set(PDIRTY,false);store.set(PBASE,pCore(p));store.set('lmath.profileTs',Math.max(mine,theirs));if(PROFILE_SAFE.includes(S.view))render();return}
   touchProfile();
   if(PROFILE_SAFE.includes(S.view))render();
 }
@@ -961,11 +960,15 @@ function initProfileSync(){
     if(!snap.exists()){if(store.get('lmath.profileTs',0))store.set(PDIRTY,true);pushProfile();return}
     reconcileProfile(cleanProfile(snap.data()||{}));
     freezeLayout();
-  },()=>{});
+  },e=>{if(e&&e.code==='permission-denied')syncFail(e)});
 }
+/* one upload of a session at a time: sessions can never be written twice, so a second try would be refused */
+const inflight=new Set();
 function pushSession(s){
-  if(!db)return;
-  db.save(s).then(()=>{pending.delete(s.id);saveLocalCopy()}).catch(()=>{S.sync='local';render()});
+  if(!db||inflight.has(s.id))return;
+  inflight.add(s.id);
+  db.save(s).then(()=>{inflight.delete(s.id);pending.delete(s.id);saveLocalCopy()})
+    .catch(e=>{inflight.delete(s.id);if(!(e&&e.code==='permission-denied')){S.sync='local';syncRender()}});
 }
 function saveSession(s){
   s.id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
@@ -2611,7 +2614,7 @@ const dotsHtml=(cur,N,st)=>`<div class="dots" aria-hidden="true">${Array.from({l
 const modeName=m=>({smart:'Smart Practice',guided:'Guided Practice',exam:'Practice Exam',spell:'Spelling',nfl:'American Football',soc:'Soccer',geo:'Geography'}[m]||m);
 const sessName=s=>isEs(s)?'Español: '+((ES_GAMES[gameOf(s)]||{}).name||'practice'):s.mode==='spell'?'Spelling: '+((SP_GAMES[gameOf(s)]||{}).name||'practice'):s.mode==='nfl'?'Football: '+gameName(gameOf(s)):s.mode==='soc'?'Soccer: '+gameName(gameOf(s)):s.mode==='geo'?'Geography: '+gameName(gameOf(s)):modeName(s.mode);
 const fbOn=()=>S.settings.football!==false;
-const syncPill=()=>`<span class="pill plain"><i class="dot ${S.sync==='live'?'':'off'}"></i>${S.sync==='live'?'Synced':'This device only'}</span>`;
+const syncPill=()=>`<span class="pill plain"><i class="dot ${S.sync==='live'?'':'off'}"></i>${S.sync==='live'?'Synced':S.sync==='signin'?'Sign in needed':'This device only'}</span>`;
 function nav(title,right){return`<div class="navbar">${syncPill()}<span class="mid">${esc(title)}</span>${right||'<span></span>'}</div>`}
 function tabbar(on){
   const t=(k,l)=>`<button class="tab ${on===k?'on':''}" data-act="nav" data-v="${k}" aria-label="${l}">${ICON[k]}<span>${l}</span></button>`;
@@ -4846,6 +4849,29 @@ function logTab(){
   if(!S.sessions.length)return`<section class="card"><p class="mute">No sessions yet.</p></section>`;
   return`<section class="card"><div class="scroll"><table><thead><tr><th>Date</th><th>Mode</th><th>Score</th><th>Minutes</th><th>Where</th></tr></thead><tbody>${S.sessions.slice(0,60).map(s=>`<tr><td>${new Date(s.ts).toLocaleString('en-US',{timeZone:'America/New_York',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</td><td>${esc(sessName(s))}</td><td class="num">${s.correct}/${s.total} (${pct(s)}%)</td><td class="num">${Math.max(1,Math.round((s.secs||0)/60))}</td><td>${esc(s.home||'')}</td></tr>`).join('')}</tbody></table></div></section>`;
 }
+/* ---------- family sign-in (Parent area, behind the PIN) ---------- */
+const SIGN_ERR={'auth/invalid-credential':'That email or password is not right.','auth/wrong-password':'That email or password is not right.','auth/user-not-found':'That email or password is not right.','auth/invalid-email':'That is not an email address.','auth/too-many-requests':'Too many tries. Wait a few minutes.','auth/operation-not-allowed':'Email sign-in is not switched on in Firebase yet.','auth/network-request-failed':'No connection. Try again when online.'};
+function signCard(){
+  const who=db&&db.user?db.user():'',ready=!!(db&&db.canSignIn);
+  return`<section class="card" id="signcard"><h3>Family sign-in</h3>
+  ${S.sync==='signin'?`<div class="fb try">${who?'This account cannot open the family history. Sign out, then sign in with a family account.':'This device has to sign in before it can sync. Practice is still saved here and is sent after you sign in.'}</div>`:''}
+  ${who?`<p class="mute">Signed in as <b>${esc(who)}</b>. This device stays signed in.</p><div class="row"><button class="btn quiet" data-act="famout">Sign out</button></div>`
+  :ready?`<p class="mute">Sign in once on each phone, tablet and computer she uses, with a family account. The password is not saved in the page or in the code.</p>
+  <label class="row">Email <input class="txt" id="signEmail" type="email" autocomplete="username" style="width:260px"></label>
+  <label class="row">Password <input class="txt" id="signPass" type="password" autocomplete="current-password" style="width:260px"></label>
+  <div class="row"><button class="btn" data-act="famsign">Sign in</button></div>`
+  :'<p class="mute">Sign-in is available when this device is online. Reopen the site to try again.</p>'}
+  ${S.signMsg?`<p class="mute" role="status">${esc(S.signMsg)}</p>`:''}</section>`;
+}
+async function signIn(){
+  const v=id=>String((document.getElementById(id)||{}).value||''),email=v('signEmail').trim(),pass=v('signPass');
+  if(!db||!db.signIn||!email||!pass){S.signMsg='Enter the email and the password.';render();return}
+  S.signMsg='Signing in...';render();
+  try{await db.signIn(email,pass);S.signMsg='Signed in.';render();setTimeout(()=>location.reload(),600)}
+  /* an unexpected refusal shows its code, so it can be looked up */
+  catch(e){S.signMsg=SIGN_ERR[e&&e.code]||'Sign-in did not work ('+String((e&&e.code)||'no code').slice(0,120)+').';render()}
+}
+async function signOut(){try{await db.signOut()}catch(e){}location.reload()}
 function settingsTab(){
   return`<section class="card"><h3>Settings</h3>
   <label class="row">Exam length <select id="examLen">${[10,11,12,13,14,15].map(n=>`<option ${Number(S.settings.examLen)===n?'selected':''}>${n}</option>`).join('')}</select> questions</label>
@@ -4856,9 +4882,7 @@ function settingsTab(){
   <label class="row">New parent PIN <input class="txt" id="newPin" type="password" inputmode="numeric" maxlength="8" placeholder="leave blank to keep" style="width:200px"></label>
   <div class="row"><button class="btn" data-act="saveSettings">Save settings</button><span id="saved" class="mute"></span></div>
   <p class="mute">The birthday syncs between homes with her look. The PIN, exam length, timer and Sports Club switch are saved on this device only (the PIN is never uploaded). Set them the same on each computer. Progress, her avatar and closet, her word lists and math topics sync between homes.</p></section>
-  <section class="card"><h3>Private family link</h3>
-  <p class="mute">${!famKey()?'Not set up on this device. After the new database rules are published, open the site once from your family link.':store.get('lmath.famMoved','')===famKey()?'This device uses the private family link.':'This device has the family link, but the history has not moved yet. Publish the new database rules, then reopen the site.'}</p>
-  ${famKey()?'<div class="row"><button class="btn tint" data-act="copyfam">Copy the link for another device</button><span id="famcopied" class="mute"></span></div>':''}</section>
+  ${signCard()}
   <section class="card"><h3>Calendar events</h3>
   <p class="mute">Tests, field trips and other dates show on her calendar at home and on the wall of her room. They sync to both homes.</p>
   ${(getAv().events||[]).slice().sort().map(e=>`<div class="row between"><span><b>${esc(String(e).slice(9))}</b> <span class="mute">${esc(String(e).slice(0,4)+'-'+String(e).slice(4,6)+'-'+String(e).slice(6,8))}</span></span><button class="btn quiet" data-act="delevent" data-v="${esc(e)}">Remove</button></div>`).join('')}
@@ -4986,7 +5010,7 @@ function n64Place(svg,low){
   cv.getContext('2d').drawImage(low,0,0);
 }
 let L3=null,L3p=null;
-function lab3d(){return L3p||(L3p=import('./room3d.js?v=w2').then(m=>{L3=m.webglOk?m:false;if(L3)setTimeout(()=>{n64Pass();room3dPass()},0);return L3}).catch(e=>{console.warn('3D unavailable',e);L3=false;return false}))}
+function lab3d(){return L3p||(L3p=import('./room3d.js?v=w3').then(m=>{L3=m.webglOk?m:false;if(L3)setTimeout(()=>{n64Pass();room3dPass()},0);return L3}).catch(e=>{console.warn('3D unavailable',e);L3=false;return false}))}
 function room3dPass(){
   const box=document.querySelector('.roombox');
   if(!box){if(L3)L3.unmountRoom();return}
@@ -5207,7 +5231,8 @@ function act(a,v,d){
     case'savepost':{const el=document.getElementById('posText');if(el)setMine('text',el.value);break}
     case'tab':S.tab=v;render();break;
     case'unlock':{const el=document.getElementById('pin');if(el&&el.value===String(S.settings.pin)){S.unlocked=true;S.pinErr=false}else S.pinErr=true;render();break}
-    case'copyfam':{if(!S.unlocked||!famKey())break;const note=t=>{const el=document.getElementById('famcopied');if(el)el.textContent=t};navigator.clipboard.writeText(location.origin+location.pathname+'#fam='+famKey()).then(()=>note('Copied. Send it only to yourself.')).catch(()=>note('Could not copy on this device.'));break}
+    case'famsign':if(S.unlocked)signIn();break;
+    case'famout':if(S.unlocked)signOut();break;
     case'saveSettings':{
       const n=Number(document.getElementById('examLen').value),np=document.getElementById('newPin').value.trim();
       S.settings.examLen=n;S.settings.examTimer=document.getElementById('examTimer').value!=='off';S.settings.football=document.getElementById('fbOn').value!=='off';{const ar=document.getElementById('autoRead');if(ar)S.settings.autoRead=ar.value==='on'}if(/^\d{4,8}$/.test(np))S.settings.pin=np;
@@ -5239,7 +5264,6 @@ function act(a,v,d){
     {k:'laundry2',area:'nook',dup:1,label:'Nook bin',opts:[E,...LAUNDRY]}
   );
 }
-readFamilyLink();
 worldInit();
 render();
 initDb();

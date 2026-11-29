@@ -1,31 +1,17 @@
 // Laila's Lab weekly report. Usage: node weekly.js csv YYYY-MM   |   node weekly.js report [YYYY-MM-DD as "today"]
-// Reads her practice history from the public database, in Eastern time. Needs Node 16+ and curl.
-const PROJECT='lailas-math-lab',ET='America/New_York';
+// Reads her practice history from the database, in Eastern time. Needs Node 18+, curl and firestore.js beside it.
+// Once the rules are locked, set FAMILY_EMAIL and FAMILY_PASSWORD.
+const {createClient}=require('./firestore.js');
+const ET='America/New_York';
 const dayKey=ts=>new Intl.DateTimeFormat('en-CA',{timeZone:ET,year:'numeric',month:'2-digit',day:'2-digit'}).format(ts);
 const timeOf=ts=>new Intl.DateTimeFormat('en-US',{timeZone:ET,hour:'numeric',minute:'2-digit'}).format(ts);
 const keyAdd=(k,n)=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10)};
 const dow=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay()};
 const dec=v=>{if('integerValue' in v)return +v.integerValue;if('doubleValue' in v)return +v.doubleValue;if('stringValue' in v)return v.stringValue;if('booleanValue' in v)return v.booleanValue;
   if('arrayValue' in v)return(v.arrayValue.values||[]).map(dec);if('mapValue' in v){const o={};for(const k in(v.mapValue.fields||{}))o[k]=dec(v.mapValue.fields[k]);return o}return null};
-/* FAMILY_KEY (environment) is the private family path. Until it holds data, the original place is read. */
-async function fetchAll(){
-  const root=`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`,key=(process.env.FAMILY_KEY||'').trim();
-  if(/^[A-Za-z0-9]{24,64}$/.test(key)){try{const found=await fetchFrom(root+'/fam/'+key);if(found.length)return found}catch(e){/* not published yet: use the original place */}}
-  return fetchFrom(root);
-}
-async function fetchFrom(base){
-  const url=base+':runQuery';
-  const out=[];let before=null;
-  for(;;){
-    const q={from:[{collectionId:'sessions'}],orderBy:[{field:{fieldPath:'ts'},direction:'DESCENDING'}],limit:500};
-    if(before!=null)q.where={fieldFilter:{field:{fieldPath:'ts'},op:'LESS_THAN',value:{doubleValue:before}}};
-    /* curl is used instead of fetch because it follows the proxy settings of sandboxes and servers */
-    const raw=require('child_process').execFileSync('curl',['-sS','--fail','-X','POST','-H','content-type: application/json','-d',JSON.stringify({structuredQuery:q}),url],{maxBuffer:100*1024*1024}).toString();
-    const rows=JSON.parse(raw).filter(x=>x.document);
-    rows.forEach(x=>{const o={id:x.document.name.split('/').pop()};for(const k in x.document.fields)o[k]=dec(x.document.fields[k]);out.push(o)});
-    if(rows.length<500)break;before=out[out.length-1].ts;
-  }
-  return out.sort((a,b)=>a.ts-b.ts);
+/* every session, oldest first. Reading goes through firestore.js, which signs in when an account is configured. */
+function fetchAll(client){
+  return(client||createClient()).sessions().map(d=>{const o={id:d.id};for(const k in d.fields)o[k]=dec(d.fields[k]);return o}).sort((a,b)=>a.ts-b.ts);
 }
 const SPN={test:'Practice Test',cards:'Look, Cover, Write',fill:'Complete the Word',scramble:'Unscramble',hunt:'Word Hunt',sent:'Fill the Sentence',write:'Write a Sentence',spot:'Spot the Right Spelling'};
 const ESN={quiz:'Examen',listen:'Escucha',match:'Empareja',type:'Escríbelo',fill:'Completa la palabra',scramble:'Ordena las letras'};
@@ -84,9 +70,13 @@ function report(sessions,today){
     totalSessionsEver:sessions.length
   };
 }
-(async()=>{
-  const [cmd,arg]=process.argv.slice(2),sessions=await fetchAll();
-  if(cmd==='csv')console.log(csv(sessions,arg));
-  else if(cmd==='months')console.log([...new Set(sessions.map(s=>dayKey(s.ts).slice(0,7)))].join('\n'));
-  else console.log(JSON.stringify(report(sessions,arg||dayKey(Date.now())),null,1));
-})().catch(e=>{console.error('FAILED',e.message);process.exit(1)});
+module.exports={fetchAll,csv,report,dayKey};
+if(require.main===module){
+  try{
+    const [cmd,arg]=process.argv.slice(2),sessions=fetchAll();
+    if(!sessions.length)throw new Error('the database returned no sessions');
+    if(cmd==='csv')console.log(csv(sessions,arg));
+    else if(cmd==='months')console.log([...new Set(sessions.map(s=>dayKey(s.ts).slice(0,7)))].join('\n'));
+    else console.log(JSON.stringify(report(sessions,arg||dayKey(Date.now())),null,1));
+  }catch(e){console.error('FAILED',e.message);process.exit(1)}
+}

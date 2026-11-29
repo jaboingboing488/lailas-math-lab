@@ -1,0 +1,43 @@
+name: Weekly data pull
+# Reads the practice history and saves latest/report.json plus one CSV per month.
+# The report script is this repo's own copy in scripts/ (from lailas-math-lab/tools/), so a public change cannot reach
+# the secrets. A failed run makes GitHub notify the owner.
+on:
+  schedule:
+    # Sundays, four tries (UTC) because GitHub can start scheduled jobs late. Unchanged data makes no commit.
+    - cron: '17 19 * * 0'
+    - cron: '17 21 * * 0'
+    - cron: '17 22 * * 0'
+    - cron: '17 23 * * 0'
+  workflow_dispatch: {}
+permissions:
+  contents: write
+concurrency: data-jobs
+jobs:
+  pull:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build the report and the session log
+        env:
+          FAMILY_EMAIL: ${{ secrets.FAMILY_EMAIL }}
+          FAMILY_PASSWORD: ${{ secrets.FAMILY_PASSWORD }}
+        run: |
+          S="scripts/weekly-report.js"
+          mkdir -p latest log
+          node "$S" report > latest/report.json.new
+          node -e "JSON.parse(require('fs').readFileSync('latest/report.json.new','utf8'))"
+          mv latest/report.json.new latest/report.json
+          months="$(node "$S" months)"
+          for m in $months; do node "$S" csv "$m" > "log/sessions-$m.csv"; done
+          cp log/*.csv latest/
+      - name: Save
+        run: |
+          git config user.name "weekly-data-pull"
+          git config user.email "actions@users.noreply.github.com"
+          git add latest log
+          git diff --cached --quiet || { git commit -m "Weekly data pull $(date -u +%F)" && git pull --rebase && git push; }

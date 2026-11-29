@@ -10,6 +10,8 @@
 1. `git pull --rebase` (another session or computer may have released).
 2. Make the change. Raise `?v=` tags for changed scripts (see configuration.md).
 3. `node tests/run.js` must print `ALL CHECKS PASSED`.
+   - Changed sync, sign-in or rules: also `node tests/emulator/run.js` (local stand-in services, made-up data) and `node tests/browser/probe-signin.js` (one sign-in with an account that does not exist, database blocked).
+   - Changed a job script or workflow: `node tools/copy-jobs.js`, then commit and push in the private reports repository.
 4. For anything visual or in the rooms: `node tests/browser/smoke.js` (needs Chrome; the database is blocked), and look at the screenshots.
 5. Add a row to changes.md, commit with the project's no-reply author, push.
 6. GitHub Actions runs the checks again and publishes only if they pass (Actions > checks). Confirm the new version is being served.
@@ -24,25 +26,30 @@ After changing older room artwork run `node tools/measure-art.js`. The state map
 |---|---|
 | Release checks | GitHub > Actions > checks |
 | Page is live | Open the site; the home screen shows whether it is synced |
+| The published site matches the code | GitHub > Actions > health (daily) |
+| Nightly backup, data freshness | Private reports repository > Actions > Nightly backup and data health |
 | Weekly data pull | Private reports repository > Actions |
+| A job failed | GitHub notifies the owner (account notification settings: Actions) |
 | Weekly e-mail | Arrives Sunday evening |
 
 ## Continuity
 - Code: GitHub, plus the clone on the owner's computer.
 - Practice history: Firestore, plus a copy on every device that has opened the site.
 - Monthly spreadsheets of sessions are made by the weekly automation.
-- The weekly data pull also saves a full copy of the sessions and the profile in the private reports repository (`backup/`). Its Git history keeps earlier copies.
-- Restore: clone that repository, run `node tools/restore.js <path to backup>` to see what is missing, then add `--write` (owner decision). Sessions are only ever added; `--profile` also replaces the profile.
+- A full copy of the sessions and the profile is saved every night in the private reports repository (`backups/`). Its Git history keeps earlier copies. If sessions go missing from the database, the good copy is kept and the job fails.
+- Restore: download that folder and run `node tools/restore.js <path to backups>`, which only reports. Add `--apply` to add missing sessions and `--profile --apply` to put back the look, rooms and lists (owner decision). Delete the downloaded copy afterwards.
 
-## Moving to the private family link (owner steps)
-The key and ready-to-paste rules are kept privately, never in this repository. First run the private setup script once: it makes the key, writes the rules and instructions, and gives the weekly job the key.
-1. Firebase console > Firestore Database > Rules: paste the step 1 rules and publish.
-2. Open the family link once on the first computer. Parent area > Settings should say it uses the private link.
-3. Open the link once on every other computer or tablet. Until then that device saves practice only on itself.
-4. When every device is done, publish the step 2 rules. The original place is then closed.
-5. Delete the old `sessions` and `profile` collections in the console.
+## Turning on family sign-in (owner, once, in this order)
+Setup is done on the owner's computer. On any other device the only step is signing in once.
+1. Release this version to both repositories.
+2. On the owner's computer: Parent area > Settings > Family sign-in. The page should say Synced.
+3. In the private reports repository add the secrets `FAMILY_EMAIL` and `FAMILY_PASSWORD` (one family account), then run both jobs by hand and see them pass.
+4. Each other device: Parent area > Settings > Family sign-in, once. Check in the Firebase console (Authentication > Users) that each account has signed in.
+5. `node tools/make-signin-rules.js <user ID> [<user ID>]`, then paste the file it names into Firestore > Rules and publish.
+6. The owner's device still says Synced; run both jobs once more.
 
-To undo before step 4: publish the original `firestore.rules` again.
+A device that has not signed in shows "Sign in needed". Its practice stays on it and is sent after it signs in.
+To undo: publish `firestore.rules` again (a copy is written beside the locked rules). Nothing else needs to change.
 
 ## Service requests (routine)
 | Request | Where |

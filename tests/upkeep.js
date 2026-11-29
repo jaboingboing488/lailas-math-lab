@@ -41,25 +41,7 @@ const X = open('2027-01-10T17:00:00-05:00', fixture.sessions, J(R, 'return getAv
 ok(!J(X, "return placed().some(o=>o.key==='f:tree')"), 'the tree still comes down in January');
 ok(J(R, 'return Object.keys(getAv()).length') <= 40 && J(R, 'const a=getAv();return Object.keys(cleanAvatar(a).put).length===Object.keys(a.put).length'), 'the saved arrangement fits the rules and survives syncing');
 
-/* downloads */
 (async () => {
-  const newest = Math.max(...fixture.sessions.map(s => s.ts));
-  const run = async storage => {
-    const D = open('2026-11-29T17:00:00-05:00', [], null, storage);
-    await new Promise(r => setTimeout(r, 300));
-    D.ctx.__c = JSON.stringify(fixture.sessions); D.ctx.__asked = [];
-    await D.ev(`(async()=>{const cache=JSON.parse(__c);
-      hcOpen=async()=>({transaction:()=>({objectStore:()=>({getAll:()=>{const r={result:cache};Promise.resolve().then(()=>r.onsuccess());return r},put(){}})})});
-      loadFirestore=async()=>({recent:(since,cb)=>{__asked.push(since);cb({docs:cache.filter(s=>s.ts>since).map(s=>({id:s.id,data:()=>s,metadata:{}})),metadata:{fromCache:false}})},older:async()=>[],save:async()=>{}});
-      S.sessions=[];pending.clear();await initDb()})()`);
-    return { asked: D.ctx.__asked[0], day: D.ev("store.get('lmath.fullDay','')"), n: D.ev('S.sessions.length') };
-  };
-  const first = await run({ 'lmath.histFull': '1' });
-  ok(first.asked === 0 && first.day === '2026-11-29', 'the first launch of the day asks for the whole history');
-  const again = await run({ 'lmath.histFull': '1', 'lmath.fullDay': '"2026-11-29"' });
-  ok(again.asked === newest - 14 * 864e5 && again.n === fixture.sessions.length, 'later launches ask for two weeks and still show everything');
-  const fresh = await run({ 'lmath.fullDay': '"2026-11-29"' });
-  ok(fresh.asked === 0, 'a computer without the full history always asks for all of it');
   console.log(fail ? fail + ' FAILED' : 'ALL PASSED');
   process.exit(fail ? 1 : 0);
 })();

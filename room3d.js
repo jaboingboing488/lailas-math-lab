@@ -221,7 +221,9 @@ async function avatarMaps(spec){
   const [face,top,acc]=await Promise.all([svgCanvas(spec.face(56*6,62*6),56*6,62*6),svgCanvas(spec.top(66*6,40*6),66*6,40*6),svgCanvas(spec.acc(120*4,204*4),120*4,204*4)]);
   return{face:texOf(face),top:texOf(top),acc:texOf(acc)};
 }
-function disposeTree(o){o.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.material){[].concat(n.material).forEach(m=>{['map','roughnessMap','normalMap','bumpMap'].forEach(k=>m[k]&&m[k].dispose());m.dispose()})}})}
+/* frees everything a thrown-away picture held on the graphics card: shapes, materials, every picture on them, and each
+   light's shadow map. (The shared room lighting texture is the renderer's own and is left alone.) */
+function disposeTree(o){o.traverse(n=>{if(n.geometry)n.geometry.dispose();if(n.isLight&&n.dispose)n.dispose();if(n.material){[].concat(n.material).forEach(m=>{for(const k in m){const t=m[k];if(k!=='envMap'&&t&&t.isTexture&&!t.isRenderTargetTexture)t.dispose()}m.dispose()})}})}
 
 /* ---------- a portrait of the avatar (home screen, avatar maker, tiny badges) ---------- */
 let snap=null;
@@ -293,7 +295,7 @@ function draw(){
     R3.w=w;R3.h=h;const dpr=Math.min(2,window.devicePixelRatio||1);
     R3.renderer.setPixelRatio(dpr);R3.renderer.setSize(w,h,false);R3.canvas.style.width=w+'px';R3.canvas.style.height=h+'px';
     R3.camera.aspect=ASP;
-    if(R3.composer){R3.composer.dispose&&R3.composer.dispose();R3.composer=null}
+    if(R3.composer){R3.composer.passes.forEach(p=>p.dispose&&p.dispose());R3.composer.dispose&&R3.composer.dispose();R3.composer=null}
   }
   applyCamera();
   if(!R3.composer){
@@ -859,6 +861,8 @@ function signature(item,sc){
   return JSON.stringify([item.key,item.kind,art,item.box,item.model,item.tree,item.rug,art.includes('url(#')?sc.defs:'',built||item.model?sc.meta:'',me?sc.avKey:'']);
 }
 export const reusedCount=()=>R3?R3.reused||0:0;
+/* how much the room holds on the graphics card, for the browser check */
+export const graphicsMemory=()=>R3?Object.assign({},R3.renderer.info.memory):null;
 export async function mountScene(box,sc){
   const S=room3dRenderer();
   if(S.canvas.parentElement!==box)box.appendChild(S.canvas);

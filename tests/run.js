@@ -10,7 +10,7 @@ for (const f of fs.readdirSync(root).filter(f => f.endsWith('.js') && f !== 'roo
 }
 const mod = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: fs.readFileSync(path.join(root, 'room3d.js'), 'utf8'), encoding: 'utf8' });
 if (mod.status) { failed++; console.log('FAIL syntax room3d.js\n' + mod.stderr) }
-for (const t of ['christmas.js', 'rooms.js', 'owl-post.js', 'scoring.js', 'sync.js', 'upkeep.js', 'family.js']) {
+for (const t of ['christmas.js', 'rooms.js', 'owl-post.js', 'scoring.js', 'sync.js', 'upkeep.js', 'history.js', 'two-devices.js', 'offline.js', 'signin.js', 'jobs.js']) {
   const r = spawnSync(process.execPath, [path.join(__dirname, t)], { encoding: 'utf8', timeout: 300000 });
   const out = (r.stdout || '') + (r.stderr || ''), passed = (out.match(/^PASS/gm) || []).length;
   console.log(`${r.status ? 'FAIL' : 'ok  '} ${t}: ${passed} checks passed`);

@@ -1,35 +1,43 @@
-// Full, restorable copy of the practice history and profile. Usage: node backup.js <folder>
-// Reads only. Needs Node 18+ and curl. FAMILY_KEY (environment) selects the private family path once it is in use.
-// The output holds a child's data: keep it somewhere private, never in this repository.
-const fs=require('fs'),path=require('path'),cp=require('child_process');
-const PROJECT='lailas-math-lab',ROOT=`https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/(default)/documents`;
-const KEY=(process.env.FAMILY_KEY||'').trim();
-if(KEY&&!/^[A-Za-z0-9]{24,64}$/.test(KEY)){console.error('FAMILY_KEY has the wrong shape');process.exit(1)}
-const curl=args=>JSON.parse(cp.execFileSync('curl',['-sS','--fail',...args],{maxBuffer:200*1024*1024}).toString());
-function sessions(base){
-  const out=[];let before=null;
-  for(;;){
-    const q={from:[{collectionId:'sessions'}],orderBy:[{field:{fieldPath:'ts'},direction:'DESCENDING'}],limit:500};
-    if(before!=null)q.where={fieldFilter:{field:{fieldPath:'ts'},op:'LESS_THAN',value:before}};
-    const rows=curl(['-X','POST','-H','content-type: application/json','-d',JSON.stringify({structuredQuery:q}),base+':runQuery']).filter(x=>x.document);
-    rows.forEach(x=>out.push({id:x.document.name.split('/').pop(),fields:x.document.fields}));
-    if(rows.length<500)return out;
-    before=rows[rows.length-1].document.fields.ts;
+// Full copy of the practice history and profile. READ-ONLY on the database.
+//   node backup.js OUTPUT_FOLDER        (FAMILY_EMAIL and FAMILY_PASSWORD in the environment once the rules are locked)
+// Writes sessions.json, profile.json and meta.json. The history is add-only, so a copy with fewer sessions than the
+// last one means something went wrong: the good copy is kept, the new one is set aside and the run fails.
+// The output holds a child's data: keep it somewhere private, never in the public repository.
+'use strict';
+const fs = require('fs'), path = require('path');
+const { createClient } = require('./firestore.js');
+/* one session or setting per line, in a fixed order, so the history of the files shows what changed */
+const sorted = v => Array.isArray(v) ? v.map(sorted) : v && typeof v === 'object' ? Object.keys(v).sort().reduce((o, k) => (o[k] = sorted(v[k]), o), {}) : v;
+const lines = list => '[\n' + list.map(x => JSON.stringify(sorted(x))).join(',\n') + '\n]\n';
+const read = f => {
+  if (!fs.existsSync(f)) return null;
+  try { return JSON.parse(fs.readFileSync(f, 'utf8')) } catch (e) { throw new Error('the last backup file is damaged (' + path.basename(f) + '); nothing was replaced') }
+};
+
+function backup(client, dir, now) {
+  fs.mkdirSync(dir, { recursive: true });
+  const at = (now || new Date()).toISOString(), sessions = client.sessions(), profile = client.profile();
+  const before = read(path.join(dir, 'sessions.json')) || [], have = new Set(sessions.map(s => s.id));
+  const lost = before.filter(s => !have.has(s.id));
+  const noProfile = !profile && fs.existsSync(path.join(dir, 'profile.json'));
+  if (!sessions.length || lost.length || noProfile) {
+    if (sessions.length) fs.writeFileSync(path.join(dir, 'suspect-sessions-' + at.slice(0, 10) + '.json'), lines(sessions));
+    throw new Error(!sessions.length ? 'the database returned no sessions; any good backup was kept'
+      : lost.length ? `${lost.length} session(s) in the last backup are missing from the database; the good backup was kept`
+        : 'the profile is missing; the good backup was kept');
   }
+  fs.writeFileSync(path.join(dir, 'sessions.json'), lines(sessions));
+  if (profile) fs.writeFileSync(path.join(dir, 'profile.json'), JSON.stringify(sorted(profile), null, 1) + '\n');
+  const meta = { at, sessions: sessions.length, added: sessions.length - before.length, profile: !!profile };
+  fs.writeFileSync(path.join(dir, 'meta.json'), JSON.stringify(meta, null, 1) + '\n');
+  return meta;
 }
-const profile=base=>{try{return{fields:curl([base+'/profile/laila']).fields}}catch(e){return null}};
-/* the family path once it holds data; until then the original place */
-function source(){
-  if(KEY){try{const base=ROOT+'/fam/'+KEY,s=sessions(base);if(s.length)return{base,s,where:'family'}}catch(e){}}
-  return{base:ROOT,s:sessions(ROOT),where:'original'};
+module.exports = { backup };
+if (require.main === module) {
+  try {
+    const dir = process.argv[2];
+    if (!dir) throw new Error('usage: node backup.js OUTPUT_FOLDER');
+    const m = backup(createClient(), dir);
+    console.log(`backed up ${m.sessions} sessions (${m.added} new), profile ${m.profile ? 'yes' : 'none yet'}`);
+  } catch (e) { console.error('BACKUP FAILED: ' + e.message); process.exit(1) }
 }
-const out=process.argv[2];
-if(!out){console.error('give a folder for the backup');process.exit(1)}
-const src=source(),p=profile(src.base);
-if(!src.s.length||!p){console.error('nothing to back up, or the read failed: keeping the previous backup');process.exit(1)}
-fs.mkdirSync(out,{recursive:true});
-const months={};
-src.s.forEach(d=>{const t=Number(d.fields.ts.integerValue||d.fields.ts.doubleValue),m=new Date(t).toISOString().slice(0,7);(months[m]=months[m]||[]).push(d)});
-for(const m in months)fs.writeFileSync(path.join(out,`sessions-${m}.json`),JSON.stringify(months[m].sort((a,b)=>a.id<b.id?-1:1),null,1)+'\n');
-fs.writeFileSync(path.join(out,'profile.json'),JSON.stringify(p,null,1)+'\n');
-console.log(`backed up ${src.s.length} sessions and the profile from the ${src.where} location`);

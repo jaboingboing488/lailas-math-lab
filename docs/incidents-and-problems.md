@@ -23,11 +23,15 @@ An **incident** is a break in the service. A **problem** is the cause. A **known
 | PRB-07 | The filter for cloud data predated the room features and rejected their format; the tests skipped that step | Each kind of room data is checked by its own pattern; a two-computer test uses the real receiving path |
 | PRB-08 | Copies made on two computers could receive the same name, so one overwrote the other | The room is part of the name |
 
+| PRB-09 | The 3D drawing files were not saved for offline use, so rooms went flat offline after an install or update | They are saved with the page; a test checks every file the room reaches |
+| PRB-10 | The daily history check stopped at the 1000 newest sessions | The whole history is read in pages |
+| PRB-11 | Each 3D redraw left pictures and light shadows on the graphics card | Everything thrown away is freed; the browser check measures it |
+
 ## Known errors (open)
 | ID | Weakness | Workaround | Planned action |
 |---|---|---|---|
 | KE-01 | Not tested on the child's actual devices or on Safari | Refresh each device after a release; report anything odd | Owner check after major releases |
-| KE-07 | Access rules still allow open reading and writing until the owner publishes the family rules | See the runbook | Owner step |
+| KE-08 | The browser, sign-in and rules tests run on the owner’s computer, not in GitHub | Run them before a release that touches syncing, rules or rooms | None planned |
 | KE-06 | Practice uploaded more than two weeks late appears on other computers at their next first launch of a day | Reopen the next day | None planned |
 | KE-02 | A session deleted by hand in the database can be re-uploaded by a device that still holds it (60 days) | Delete on the database after the devices have refreshed | None planned |
 | KE-03 | Present gifts: 24 exist; after they are all opened, later presents show only a message | None needed in the first season | Add gifts before December 2027 |
