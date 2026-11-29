@@ -9,6 +9,7 @@ An **incident** is a break in the service. A **problem** is the cause. A **known
 | INC-02 | 2026-11-28 | Prizes the child had unlocked showed as locked | Release 2b95f49 | PRB-02, PRB-03 |
 | INC-03 | 2026-11-28 | Found in testing, before release: the 3D room could redraw into a corner after a screen-size change | Release 4d2bbad | PRB-04 |
 | INC-04 | 2026-11-28 | Owner testing: taking a shelf out in one room also lost the shelf in another | Rooms made independent | PRB-06 |
+| INC-05 | 2026-11-28 | Found in audit: moved things and added copies were blanked when the room arrangement reached another computer; lists over 80 entries were cut | Sync fix release | PRB-07, PRB-08 |
 
 ## Problems (closed)
 | ID | Cause | Fix |
@@ -19,6 +20,8 @@ An **incident** is a break in the service. A **problem** is the cause. A **known
 | PRB-04 | Drawing size was taken while the page element had no width | Skip until it has one; redraw on resize |
 | PRB-05 | Test scripts lived only in temporary folders and were lost | Checks now live in `tests/` and run on every push |
 | PRB-06 | The drawer offered things placed in another room and moved them when tapped, so a tap in one room emptied another | Tapping adds a copy to the current room; only the "To" button moves |
+| PRB-07 | The filter for cloud data predated the room features and rejected their format; the tests skipped that step | Each kind of room data is checked by its own pattern; a two-computer test uses the real receiving path |
+| PRB-08 | Copies made on two computers could receive the same name, so one overwrote the other | The room is part of the name |
 
 ## Known errors (open)
 | ID | Weakness | Workaround | Planned action |

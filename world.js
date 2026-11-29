@@ -217,7 +217,8 @@ function bringHere(key){
   let id=key,n=1;
   const moved=ONLY_ONE.includes(key)&&all.find(o=>o.key===key);
   if(moved)id=moved.id;
-  else while(all.some(o=>o.id===id))id=key+'~'+(++n);
+  else{ /* the room is part of a copy's name, so two computers adding to different rooms never share one */
+    id=key+'~'+room;while(all.some(o=>o.id===id))id=key+'~'+room+'_'+(++n)}
   S.sel=id;savePut({[id]:pack(Object.assign({room},spot))});render();
 }
 function putAway(id){

@@ -410,7 +410,7 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 </style>
 </head><body>
 <div id="app"></div>
-<script src="world.js?v=w3"></script>
+<script src="world.js?v=w4"></script>
 <script src="worldprizes.js?v=w1"></script>
 <script src="usmap.js?v=m1"></script>
 <script src="owl.js?v=o1"></script>
@@ -735,12 +735,32 @@ function safeVal(v,d){
   if(v&&typeof v==='object'&&d<=2){const o={};Object.keys(v).slice(0,80).forEach(k=>{if(SAFE_ID.test(k))o[k]=safeVal(v[k],d+1)});return o}
   return'';
 }
+/* The room data has its own shapes ("room|x|y|surface", copy names with "~") and grows past 80 entries, so each kind is
+   checked against its own pattern. The general filter above would blank it, which put moved things away on other computers. */
+const PLACE_KEY=/^[A-Za-z0-9_:]{1,60}(~[A-Za-z0-9_]{1,24}){0,2}$/;
+const PLACE_VAL=/^(|[a-z]{2,12}\|-?\d{1,4}\|-?\d{1,4}\|[A-Za-z0-9_:~]{0,110})$/;
+const GIFT_ID=/^(bday\d{4}|xp:\d{4}-\d\d-\d\d|owlg?:\d{4}-\d\d-\d\d|room:[a-z]{2,12})$/;
+function cleanMap(m,keyRe,valRe,max){
+  const o={};
+  if(m&&typeof m==='object'&&!Array.isArray(m))Object.keys(m).slice(0,max).forEach(k=>{if(keyRe.test(k)&&typeof m[k]==='string'&&valRe.test(m[k]))o[k]=m[k]});
+  return o;
+}
+const cleanList=(a,re,max)=>Array.isArray(a)?a.filter(x=>typeof x==='string'&&re.test(x)).slice(-max):[];
+function cleanAvatar(raw){
+  const a=safeVal(raw,0);
+  if(!a||typeof a!=='object'||Array.isArray(a))return{};
+  if(raw.put!==undefined)a.put=cleanMap(raw.put,PLACE_KEY,PLACE_VAL,5000);
+  if(raw.look!==undefined)a.look=cleanMap(raw.look,/^[a-z]{2,12}\.[a-z]{2,10}$/,/^[A-Za-z0-9_]{1,24}$/,300);
+  if(raw.gifts!==undefined)a.gifts=cleanList(raw.gifts,GIFT_ID,8000);
+  if(raw.trim!==undefined)a.trim=cleanList(raw.trim,/^[a-z_]{2,24}$/,200);
+  return a;
+}
 const cleanTxt=(v,n)=>typeof v==='string'?v.replace(/[<>"`]/g,'').slice(0,n):'';
 const cleanNum=v=>Number.isFinite(v)?v:0;
 function cleanProfile(p){
   const known=GROUPS.map(g=>g.k);
   const lists=(Array.isArray(p.lists)?p.lists:[]).slice(0,10).map(l=>l&&typeof l==='object'?{id:String(l.id||'').replace(/[^\w-]/g,'').slice(0,24),name:cleanTxt(l.name,40),note:'Your own list',words:(Array.isArray(l.words)?l.words:[]).filter(w=>typeof w==='string'&&/^[a-z]{3,14}$/.test(w)).slice(0,20)}:null).filter(l=>l&&l.id&&l.name&&l.words.length>=3);
-  return{avatar:safeVal(p.avatar,0),topics:(Array.isArray(p.topics)?p.topics:[]).filter(x=>known.includes(x)).slice(0,GROUPS.length),splist:SAFE_ID.test(String(p.splist))?String(p.splist):'',lists,updated:cleanNum(p.updated)};
+  return{avatar:cleanAvatar(p.avatar),topics:(Array.isArray(p.topics)?p.topics:[]).filter(x=>known.includes(x)).slice(0,GROUPS.length),splist:SAFE_ID.test(String(p.splist))?String(p.splist):'',lists,updated:cleanNum(p.updated)};
 }
 const SESS_MODES=['smart','guided','exam','spell','nfl','soc','geo'];
 function cleanSession(id,d){
@@ -868,6 +888,11 @@ function touchProfile(){store.set('lmath.profileTs',Date.now());store.set(PDIRTY
 function reconcileProfile(p){
   const mine=store.get('lmath.profileTs',0),theirs=p.updated||0,base=store.get(PBASE,null);
   const dirty=store.get(PDIRTY,false)||mine>theirs;
+  /* once, after the sync fix: a computer with nothing unsent takes the shared copy again, replacing anything the old filter blanked */
+  if(store.get('lmath.cleanVer',0)<2){
+    store.set('lmath.cleanVer',2);
+    if(!dirty){adoptProfile(p);store.set('lmath.profileTs',theirs);store.set(PBASE,pCore(p));if(PROFILE_SAFE.includes(S.view))render();return}
+  }
   if(!dirty){
     if(theirs>mine){adoptProfile(p);store.set('lmath.profileTs',theirs);store.set(PBASE,pCore(p));if(PROFILE_SAFE.includes(S.view))render()}
     else store.set(PBASE,pCore(p));
