@@ -32,9 +32,13 @@ const M={
 /* ---------- the camera, matched to the flat room so every decoration lines up ----------
    World units are meters; one flat-room unit is a centimeter. The camera looks straight ahead and the picture is shifted
    up (a lens shift, like an architect's camera), so vertical lines stay vertical. */
-const FOV=28,CAMZ=6.62,HC=1.15,XC=1.78,ASP=604/330,WALLH=2.06;
-const TAN=Math.tan(FOV*Math.PI/360),P11=1/TAN,P00=P11/ASP,SHIFT=1-(WALLH-HC)/(CAMZ*TAN);
-const sx=x=>((x+124)/604)*2-1,sy=y=>1-(y/330)*2;
+const FOV=28,CAMZ=6.62,HC=1.15,WALLH=2.06;
+/* LX: how far the room reaches to the left of the bed wall's zero; FW: the whole width, in flat-room units */
+let LX=124,FW=604,XC=1.78,ASP=604/330;
+const TAN=Math.tan(FOV*Math.PI/360),P11=1/TAN,SHIFT=1-(WALLH-HC)/(CAMZ*TAN);
+let P00=P11/ASP;
+function setFrame(lx){if(lx===LX)return false;LX=lx;FW=480+lx;XC=(480-lx)/200;ASP=FW/330;P00=P11/ASP;return true}
+const sx=x=>((x+LX)/FW)*2-1,sy=y=>1-(y/330)*2;
 const planePt=(x,y,z)=>{const d=CAMZ-z;return new THREE.Vector3(XC+sx(x)*d/P00,HC+(sy(y)-SHIFT)*d/P11,z)};
 const floorZ=y=>CAMZ+HC*P11/(sy(y)-SHIFT);
 const X2=x=>planePt(x,0,0).x;           /* world x of a flat-room x at the wall */
@@ -323,7 +327,7 @@ function softShadow(x,y,z,w,d,o){
    Each decoration the flat room draws becomes its own bevelled, lit relief (a height field grown from the shape's own outline), so it
    catches light, casts and receives shadows and shifts with the camera like the rest of the scene. The picture itself is the texture. */
 function reliefLayer(canvas,cfg,pick){
-  const W=604,H=330,cw=canvas.width,ch=canvas.height,fx=(cw/W)|0,fy=(ch/H)|0,out=new THREE.Group();
+  const W=FW,H=330,cw=canvas.width,ch=canvas.height,fx=(cw/W)|0,fy=(ch/H)|0,out=new THREE.Group();
   const data=canvas.getContext('2d').getImageData(0,0,cw,ch).data;
   const N=W*H,mask=new Uint8Array(N);
   for(let y=0;y<H;y++)for(let x=0;x<W;x++){let a=0;for(let j=0;j<fy;j++)for(let i=0;i<fx;i++){const v=data[((y*fy+j)*cw+x*fx+i)*4+3];if(v>a)a=v}mask[y*W+x]=a>80?1:0}
@@ -376,8 +380,8 @@ function reliefLayer(canvas,cfg,pick){
     hs=sm;
     const pos=new Float32Array((nx+1)*(ny+1)*3),uv=new Float32Array((nx+1)*(ny+1)*2),idx=[];
     for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
-      const X=Math.min(x1,x0+i*stp),Y=Math.min(y1,y0+j*stp),k=j*(nx+1)+i,p=planePt(X-124,Y,zc+hs[k]*Hh);
-      pos[k*3]=p.x;pos[k*3+1]=p.y+dy;pos[k*3+2]=p.z;uv[k*2]=X/604;uv[k*2+1]=1-Y/330;
+      const X=Math.min(x1,x0+i*stp),Y=Math.min(y1,y0+j*stp),k=j*(nx+1)+i,p=planePt(X-LX,Y,zc+hs[k]*Hh);
+      pos[k*3]=p.x;pos[k*3+1]=p.y+dy;pos[k*3+2]=p.z;uv[k*2]=X/W;uv[k*2+1]=1-Y/330;
     }
     for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
       let cov=0;const X=x0+i*stp,Y=y0+j*stp;
@@ -390,7 +394,7 @@ function reliefLayer(canvas,cfg,pick){
     const m=new THREE.Mesh(g,mat);m.castShadow=cfg.cast!==false&&!!zi.cast;m.receiveShadow=true;m.userData={area:cfg.area,layer:canvas};
     out.add(m);pick.push(m);
     if(zi.blob){
-      const wx=planePt((bb.x0+bb.x1)/2-124,0,zc).x,w=(bb.x1-bb.x0)*u*1.25;
+      const wx=planePt((bb.x0+bb.x1)/2-LX,0,zc).x,w=(bb.x1-bb.x0)*u*1.25;
       out.add(softShadow(wx,zi.top||0,zc,w,Math.max(.1,Math.min(.32,w*.5)),.8));
     }
   }
@@ -398,12 +402,12 @@ function reliefLayer(canvas,cfg,pick){
 }
 /* a soft drop shadow for things that hang on the wall: the artwork's own outline, blurred, a little down and to the right */
 function wallShadow(canvas,z,op){
-  const s=document.createElement('canvas');s.width=302;s.height=165;const g=s.getContext('2d');
-  g.drawImage(canvas,0,0,302,165);g.globalCompositeOperation='source-in';g.fillStyle='#2a1235';g.fillRect(0,0,302,165);
-  const b=document.createElement('canvas');b.width=604;b.height=330;const h=b.getContext('2d');
+  const FWn=FW,H2=FWn>>1,s=document.createElement('canvas');s.width=H2;s.height=165;const g=s.getContext('2d');
+  g.drawImage(canvas,0,0,H2,165);g.globalCompositeOperation='source-in';g.fillStyle='#2a1235';g.fillRect(0,0,H2,165);
+  const b=document.createElement('canvas');b.width=FWn;b.height=330;const h=b.getContext('2d');
   try{h.filter='blur(2.5px)'}catch(e){}
-  h.drawImage(s,0,0,604,330);
-  const bl=planePt(-124,330,z),tr=planePt(480,0,z),m=new THREE.Mesh(new THREE.PlaneGeometry(tr.x-bl.x,tr.y-bl.y),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(b),transparent:true,opacity:op||.4,depthWrite:false}));
+  h.drawImage(s,0,0,FWn,330);
+  const bl=planePt(-LX,330,z),tr=planePt(480,0,z),m=new THREE.Mesh(new THREE.PlaneGeometry(tr.x-bl.x,tr.y-bl.y),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(b),transparent:true,opacity:op||.4,depthWrite:false}));
   m.position.set((bl.x+tr.x)/2+.022,(bl.y+tr.y)/2-.03,z);m.renderOrder=1;return m;
 }
 
@@ -516,11 +520,12 @@ function snowman(){
 /* the free trim: pine garland with bows and baubles along the top of the wall, and hanging snowflakes */
 function christmasTrim(built,pick){
   const zw=.06,r=rand(23),add=(m,hit)=>{if(hit!==false){m.userData.area='walls';pick.push(m)}built.add(m);return m};
-  const sag=(k,t)=>[-130+k*124+t*124,1+42*t*(1-t)];
-  const N=5*46,needles=new THREE.InstancedMesh(new THREE.ConeGeometry(.006,.075,5),new THREE.MeshStandardMaterial({color:col('#ffffff'),roughness:.8}),N*9);
+  const SW=LX>124?6:5,WD=(490+LX+6)/SW,X0=-(LX+6);
+  const sag=(k,t)=>[X0+k*WD+t*WD,1+42*t*(1-t)];
+  const N=SW*46,needles=new THREE.InstancedMesh(new THREE.ConeGeometry(.006,.075,5),new THREE.MeshStandardMaterial({color:col('#ffffff'),roughness:.8}),N*9);
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=new THREE.Vector3(1,1,1),greens=['#14562F','#1F7A46','#2F9255'];
   let n=0;
-  for(let k=0;k<5;k++)for(let i=0;i<46;i++){
+  for(let k=0;k<SW;k++)for(let i=0;i<46;i++){
     const[x,y]=sag(k,i/45),p=planePt(x,y,zw);
     for(let j=0;j<9;j++){
       e.set((r()-.5)*1.6,(r()-.5)*1.2,(j%2?1:-1)*(Math.PI/2-(.35+r()*.75)));q.setFromEuler(e);
@@ -530,13 +535,13 @@ function christmasTrim(built,pick){
   }
   needles.castShadow=true;needles.instanceMatrix.needsUpdate=true;add(needles,false);
   const red=shiny('#E5283D'),gold=M.gold();
-  for(let k=0;k<5;k++){
+  for(let k=0;k<SW;k++){
     [.22,.5,.78].forEach((t,i)=>{const[x,y]=sag(k,t),p=planePt(x,y+5,zw+.045),b=add(new THREE.Mesh(new THREE.SphereGeometry(.032,20,14),i===1?gold:red));b.position.copy(p);
       const c=add(new THREE.Mesh(new THREE.CylinderGeometry(.01,.01,.016,10),gold),false);c.position.set(p.x,p.y+.034,p.z)});
   }
   const bm=M.cloth('#C8142E',.55);
-  for(let k=0;k<=5;k++){
-    const p=planePt(-130+k*124,5,zw+.06),b=new THREE.Group();b.position.copy(p);
+  for(let k=0;k<=SW;k++){
+    const p=planePt(X0+k*WD,5,zw+.06),b=new THREE.Group();b.position.copy(p);
     [-1,1].forEach(s=>{
       const loop=new THREE.Mesh(new THREE.TorusGeometry(.04,.014,8,24),bm);loop.scale.set(1.35,.8,1);loop.position.x=s*.055;loop.rotation.z=s*.35;b.add(loop);
       const tl=new THREE.Mesh(new RoundedBoxGeometry(.028,.12,.01,2,.004),bm);tl.position.set(s*.032,-.07,-.005);tl.rotation.z=s*.35;b.add(tl);
@@ -558,6 +563,91 @@ function christmasTrim(built,pick){
     const top=planePt(x,4,.09),th=new THREE.Mesh(new THREE.CylinderGeometry(.0015,.0015,Math.max(.01,top.y-f.position.y-L),5),M.paint('#D9D3EA',.6));
     th.position.set(f.position.x,(top.y+f.position.y+L)/2,f.position.z);built.add(th);
   });
+}
+/* the full-size tree. decor: ids of what she has hung (see DECOR in index.html); boxes: wrapped presents around it */
+function bigTree(decor,boxes){
+  const g=new THREE.Group(),r=rand(31),has=id=>decor.includes(id);
+  const TIERS=[[58,52,60],[52,50,86],[45,48,112],[38,46,138],[31,42,164],[23,38,188],[15,34,210]];
+  const radAt=y=>Math.max(0,...TIERS.map(([a,h,c])=>y<c-h/2||y>c+h/2?0:a*(c+h/2-y)/h));
+  const add=(m,x,y,z)=>{if(x!=null)m.position.set(x,y,z);g.add(m);return m};
+  const mesh=(geo,mat,x,y,z)=>add(new THREE.Mesh(geo,mat),x,y,z);
+  mesh(new THREE.CylinderGeometry(15,11.5,22,36),M.paint('#B71F34',.45),0,11,0);
+  const band=mesh(new THREE.TorusGeometry(15,1.5,8,44),M.gold(),0,20.5,0);band.rotation.x=Math.PI/2;
+  mesh(new THREE.CylinderGeometry(4.6,5.6,22,14),M.wood('#6B3E1E',.8),0,30,0);
+  const green=['#155E35','#1B6F40'].map(c=>new THREE.MeshPhysicalMaterial({color:col(c),roughness:.75,sheen:.8,sheenColor:col('#7FD08A'),flatShading:true}));
+  TIERS.forEach(([rad,h,y],ti)=>{
+    const geo=new THREE.ConeGeometry(rad,h,60,6,false),p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),py=p.getY(i),z=p.getZ(i),d=Math.hypot(x,z);if(d<.5)continue;
+      const a=Math.atan2(z,x),low=(h/2-py)/h,k=1+(.11*Math.sin(a*15+y)+(r()-.5)*.1)*low;
+      p.setXYZ(i,x*k,py-(py<-h/2+1?Math.abs(Math.sin(a*13+y))*4.5:0),z*k);
+    }
+    geo.computeVertexNormals();mesh(geo,green[ti%2],0,y,0);
+  });
+  /* needle sprigs over the branches */
+  {
+    const N=1500,im=new THREE.InstancedMesh(new THREE.ConeGeometry(.7,7,4),new THREE.MeshStandardMaterial({color:col('#ffffff'),roughness:.8}),N);
+    const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),one=new THREE.Vector3(1,1,1),up=new THREE.Vector3(0,1,0),greens=['#14562F','#1F7A46','#2F9255'];
+    for(let i=0;i<N;i++){
+      const y=36+r()*186,a=r()*Math.PI*2,q0=radAt(y);
+      const dir=new THREE.Vector3(Math.cos(a),-.35-r()*.3,Math.sin(a)).normalize();q.setFromUnitVectors(up,dir);
+      mx.compose(new THREE.Vector3(Math.cos(a)*q0,y,Math.sin(a)*q0),q,one);im.setMatrixAt(i,mx);im.setColorAt(i,col(greens[(r()*3)|0]));
+    }
+    im.instanceMatrix.needsUpdate=true;add(im);
+  }
+  /* n places on the front half of the tree for one kind of ornament */
+  const order=['lt_warm','lt_rain','lt_star','or_cane','or_abc','or_bauble','or_farol','or_heart','or_poinsettia','or_globe','or_orange','or_snow','or_soccer','or_football','tr_garland','tr_tinsel','tr_skirt','tr_bows','tr_star'];
+  const hang=(id,n,make,off)=>{if(!has(id))return;const s=order.indexOf(id);
+    for(let k=0;k<n;k++){const y=42+((k+.5)/n)*166+((s*13)%11-5),f=(((k*.618+s*.377)%1)*2-1),a=f*1.25,q=radAt(y)+(off==null?3.2:off);
+      const o=make(k);o.position.set(Math.sin(a)*q,y,Math.cos(a)*q);o.rotation.y=a;g.add(o)}};
+  const group=(...ms)=>{const o=new THREE.Group();ms.forEach(m=>o.add(m));return o};
+  const M3=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x||0,y||0,z||0);return m};
+  const cap=()=>M3(new THREE.CylinderGeometry(1.3,1.3,2,10),M.gold(),0,5.4,0);
+  /* strings of lights spiral right round */
+  const string=(id,cols,phase,size,star_)=>{if(!has(id))return;
+    for(let k=0;k<64;k++){const t=k/63,y=38+t*176,a=t*Math.PI*11+phase,q=radAt(y)+2.4,c=cols[k%cols.length];
+      const geo=star_?new THREE.OctahedronGeometry(size,0):new THREE.SphereGeometry(size,10,8);
+      mesh(geo,glow(c,star_?3.4:2.8),Math.cos(a)*q,y,Math.sin(a)*q)}};
+  string('lt_warm',['#FFD76A'],0,1.25);string('lt_rain',['#FF4D66','#FFC933','#33C2FF','#4FEA7A','#B97BFF'],2.1,1.35);string('lt_star',['#EAF6FF','#9FD0FF'],4.2,2,1);
+  const rope=(id,mat,phase,turns,th)=>{if(!has(id))return;const pts=[];for(let i=0;i<=170;i++){const t=i/170,y=40+t*160,a=t*Math.PI*turns+phase,q=radAt(y)+2;pts.push(new THREE.Vector3(Math.cos(a)*q,y+Math.sin(a*5)*2.2,Math.sin(a)*q))}
+    g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),420,th,7,false),mat))};
+  rope('tr_garland',M.gold(),1,7,1.5);rope('tr_tinsel',new THREE.MeshStandardMaterial({color:col('#E4ECF8'),metalness:.9,roughness:.25}),3.6,6,1.1);
+  hang('or_bauble',10,k=>group(M3(new THREE.SphereGeometry(4.8,22,16),shiny(k%2?'#E3B94F':'#E5283D')),cap()));
+  hang('or_cane',7,()=>{const w=M.paint('#F6F4FA',.35),red=M.paint('#D7263D',.35),o=new THREE.Group();
+    for(let i=0;i<6;i++)o.add(M3(new THREE.CylinderGeometry(1.2,1.2,2.2,10),i%2?w:red,-2.4,-7+i*2.2,0));
+    for(let i=0;i<6;i++){const a=Math.PI-i*Math.PI/5.5;o.add(M3(new THREE.SphereGeometry(1.25,10,8),i%2?red:w,.4+Math.cos(a)*2.8,5.4+Math.sin(a)*2.8,0))}return o});
+  hang('or_abc',5,k=>{const t=canvasTex(64,64,(c,w,h)=>{c.fillStyle=['#2B7BD6','#E5484D','#2E8A4F','#8E5CFF','#F2A51E'][k%5];c.fillRect(0,0,w,h);c.strokeStyle='#fff';c.lineWidth=5;c.strokeRect(3,3,w-6,h-6);c.fillStyle='#fff';c.font='800 40px sans-serif';c.textAlign='center';c.textBaseline='middle';c.fillText('LAILA'[k%5],w/2,h/2+2)});
+    const m=M3(new RoundedBoxGeometry(8.6,8.6,8.6,2,1.2),new THREE.MeshStandardMaterial({map:t,roughness:.5}));m.rotation.z=(k%2?1:-1)*.2;return group(m)},4);
+  hang('or_farol',6,k=>group(M3(new THREE.CylinderGeometry(3,4.6,10,6,1,true),new THREE.MeshStandardMaterial({color:col(['#E5484D','#FFC933','#3AA0F0'][k%3]),emissive:col(['#E5484D','#FFC933','#3AA0F0'][k%3]),emissiveIntensity:.7,side:THREE.DoubleSide,transparent:true,opacity:.85})),M3(new THREE.SphereGeometry(1.9,10,8),glow('#FFE9A8',3)),cap()),4.4);
+  hang('or_heart',6,k=>{const s=new THREE.Shape();s.moveTo(0,-5);s.bezierCurveTo(-9,1,-5,8,0,3.4);s.bezierCurveTo(5,8,9,1,0,-5);
+    return group(M3(new THREE.ExtrudeGeometry(s,{depth:1.2,bevelEnabled:true,bevelThickness:.5,bevelSize:.4,bevelSegments:2}),shiny(['#E5409B','#17A2A8','#FF9A3C'][k%3])))});
+  hang('or_poinsettia',5,()=>{const o=new THREE.Group(),red=M.cloth('#D1132F',.6);for(let i=0;i<6;i++){const a=i*Math.PI/3,p=M3(new THREE.SphereGeometry(1,12,8),red,Math.cos(a)*3.6,Math.sin(a)*3.6,0);p.scale.set(4,1.8,.9);p.rotation.z=a;o.add(p)}o.add(M3(new THREE.SphereGeometry(1.6,10,8),glow('#FFD24D',.9),0,0,1));return o});
+  hang('or_globe',6,()=>group(M3(new THREE.SphereGeometry(5,26,18),new THREE.MeshPhysicalMaterial({map:globeTex(),roughness:.3,clearcoat:.8})),cap()),3.8);
+  hang('or_orange',6,()=>{const leaf=M3(new THREE.SphereGeometry(1,10,8),M.paint('#2E8A4F',.5),2,5,0);leaf.scale.set(2.8,1,.8);leaf.rotation.z=.5;return group(M3(new THREE.SphereGeometry(4.5,20,14),M.paint('#FF9A1F',.55)),leaf)},3.6);
+  hang('or_snow',8,()=>{const ice=glow('#CFE8FF',.8),o=new THREE.Group();for(let i=0;i<3;i++){const b=M3(new THREE.BoxGeometry(1,12,1),ice);b.rotation.z=i*Math.PI/3;o.add(b)}o.add(M3(new THREE.TorusGeometry(2.6,.5,6,6),ice));return o},4.2);
+  hang('or_soccer',4,()=>group(M3(new THREE.SphereGeometry(5,26,18),new THREE.MeshPhysicalMaterial({map:ballTex(),roughness:.35,clearcoat:.6})),cap()),4);
+  hang('or_football',4,()=>{const b=M3(new THREE.SphereGeometry(1,20,14),M.paint('#8A4A24',.55));b.scale.set(6,3.8,3.8);const lace=M3(new THREE.BoxGeometry(5,.7,.7),M.paint('#fff',.5),0,0,3.9);const o=group(b,lace);o.rotation.z=-.3;return group(o)},4);
+  hang('tr_bows',6,()=>{const bm=M.cloth('#E0142E',.5),o=new THREE.Group();[-1,1].forEach(s=>{const l=M3(new THREE.TorusGeometry(3,1.2,8,20),bm,s*4,0,0);l.scale.set(1.35,.8,1);l.rotation.z=s*.35;o.add(l);const t=M3(new RoundedBoxGeometry(2.2,9,.8,2,.3),bm,s*2.4,-5,0);t.rotation.z=s*.35;o.add(t)});o.add(M3(new THREE.SphereGeometry(1.8,12,8),bm));return o},3.6);
+  if(has('tr_skirt')){
+    mesh(new THREE.CylinderGeometry(30,54,7,48,1,true),new THREE.MeshPhysicalMaterial({color:col('#B71F34'),roughness:.85,sheen:.8,sheenColor:col('#FF9AA8'),side:THREE.DoubleSide}),0,3.6,0);
+    const e=mesh(new THREE.TorusGeometry(53,2.2,8,64),M.cloth('#FFFFFF',.9),0,1.4,0);e.rotation.x=Math.PI/2;
+  }
+  if(has('tr_star')){
+    const s=mesh(new THREE.ExtrudeGeometry(starShape(15,6.4),{depth:3,bevelEnabled:true,bevelThickness:1.2,bevelSize:1,bevelSegments:2}),glow('#FFC933',1.5),0,238,-1.5);s.rotation.z=Math.PI;
+    const l=new THREE.PointLight(col('#FFD98A'),.35,1.1,2);l.position.set(0,232,24);g.add(l);
+  }
+  if(decor.some(d=>d.startsWith('lt_'))){const l=new THREE.PointLight(col('#FFD98A'),.45,1.6,2);l.position.set(0,110,70);g.add(l)}
+  /* presents */
+  (boxes||[]).forEach(b=>{
+    const o=new THREE.Group();o.position.set(b.x,0,b.z);o.rotation.y=b.turn;
+    const w=b.w,h=b.h,d=b.w*.86,rm=shiny(b.r);
+    o.add(M3(new RoundedBoxGeometry(w,h,d,3,1.2),M.paint(b.c,.38),0,h/2,0));
+    o.add(M3(new RoundedBoxGeometry(w*.17,h+.7,d+.7,2,.3),rm,0,h/2,0));
+    o.add(M3(new RoundedBoxGeometry(w+.6,h+.5,d*.17,2,.3),rm,0,h/2,0));
+    [-1,1].forEach(s=>{const l=M3(new THREE.TorusGeometry(w*.15,w*.045,8,22),rm,s*w*.14,h+w*.1,0);l.rotation.z=s*-.75;o.add(l)});
+    g.add(o);
+  });
+  return g;
 }
 const FLOOR3D={
   xtree:()=>xmasTree(),presents:()=>presentPile(),snowman:()=>snowman(),
@@ -618,6 +708,7 @@ export async function mountRoom(box,data,onArea){
   if(S.canvas.parentElement!==box)box.appendChild(S.canvas);
   const token=(S.token=(S.token||0)+1);
   const {layers,meta,avatar}=data;
+  if(setFrame(meta.lx||124)){S.camera.aspect=ASP;S.w=0}
   const built=new THREE.Group();const pick=[];
   const wallM=M.paint(meta.wall,.9);
 
@@ -699,9 +790,10 @@ export async function mountRoom(box,data,onArea){
   /* fairy lights strung across the whole wall */
   if(layers.lights){
     const zw=.045,cols=['#FFD24D','#FF7BAF','#8FA6F0','#7CCB8A'],pts=[],bulbs=[];
-    for(let k=0;k<5;k++){
-      for(let i=0;i<=24;i++){const t=i/24,x=-130+k*124+t*124;pts.push(planePt(x,10+60*t*(1-t),zw))}
-      for(let i=0;i<5;i++){const t=(i+.5)/5;bulbs.push([-130+k*124+t*124,10+60*t*(1-t)])}
+    const SW=LX>124?6:5,WD=(490+LX+6)/SW,X0=-(LX+6);
+    for(let k=0;k<SW;k++){
+      for(let i=0;i<=24;i++){const t=i/24,x=X0+k*WD+t*WD;pts.push(planePt(x,10+60*t*(1-t),zw))}
+      for(let i=0;i<5;i++){const t=(i+.5)/5;bulbs.push([X0+k*WD+t*WD,10+60*t*(1-t)])}
     }
     const wire=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),260,.0035,6,false),M.paint('#6B5A3A',.7));wire.castShadow=true;built.add(wire);
     bulbs.forEach(([x,y],i)=>{
@@ -723,7 +815,7 @@ export async function mountRoom(box,data,onArea){
   }
 
   /* decorations drawn from the flat artwork become lit, bevelled relief with real depth and shadows */
-  const wrapLayer=(inner,extra)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="-124 0 604 330" width="1208" height="660">${layers.defs}${inner}${extra||''}</svg>`;
+  const wrapLayer=(inner,extra)=>`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${-LX} 0 ${FW} 330" width="${FW*2}" height="660">${layers.defs}${inner}${extra||''}</svg>`;
   const onSurface=list=>bb=>{let b=list[0];for(const s of list)if(Math.abs(bb.y1-s.yb)<Math.abs(bb.y1-b.yb))b=s;return{z:b.z,dy:b.top-planePt(0,b.yb,b.z).y,top:b.top,blob:1,cast:1}};
   const zD=floorZ(216),zK=floorZ(214);
   const jobs=[
@@ -735,14 +827,14 @@ export async function mountRoom(box,data,onArea){
     {key:'flr',area:'floor',R:10,k:.85,emi:.3,zOf:bb=>{
       if(bb.y1<208)return{z:.05};
       /* anything drawn behind the bed (the telescope) stands on the floor in front of it instead of inside the mattress */
-      const yb=bb.y1<258&&bb.x1>116+124&&bb.x0<300+124?268:bb.y1,z=Math.max(.05,floorZ(yb));return{z,dy:-planePt(0,yb,z).y,top:0,blob:1,cast:1};
+      const yb=bb.y1<258&&bb.x1>116+LX&&bb.x0<300+LX?268:bb.y1,z=Math.max(.05,floorZ(yb));return{z,dy:-planePt(0,yb,z).y,top:0,blob:1,cast:1};
     }},
     {key:'dec',area:'bed',R:8,k:.8,emi:.3,zOf:bb=>({z:.66,dy:.51-planePt(0,bb.y1,.66).y,top:.51,blob:0,cast:0})}
   ];
   for(const j of jobs){
     let inner=layers[j.key];if(!inner)continue;
     if(j.key==='dec')inner=`<g transform="translate(262 206)">${inner}</g>`;
-    const c=await svgCanvas(wrapLayer(inner),1208,660);
+    const c=await svgCanvas(wrapLayer(inner),FW*2,660);
     if(j.shadow)built.add(wallShadow(c,.004,j.shadow));
     built.add(reliefLayer(c,j,pick));
   }
@@ -754,6 +846,13 @@ export async function mountRoom(box,data,onArea){
     const g=placeFloor(mk({accent:meta.accent}),f.x,f.y,area);
     g.traverse(n=>{if(n.isMesh)pick.push(n)});built.add(g);
     const u=g.userData.u;built.add(softShadow(g.position.x,0,g.position.z,46*u,34*u,.85));
+  }
+
+  /* the big Christmas tree */
+  if(layers.tree){
+    const t=layers.tree,g=placeFloor(bigTree(t.decor,t.boxes),t.x,t.y,'tree');
+    g.traverse(n=>{if(n.isMesh||n.isInstancedMesh)pick.push(n)});built.add(g);
+    const u=g.userData.u;built.add(softShadow(g.position.x,0,g.position.z,150*u,110*u,.8));
   }
 
   /* Laila, standing where the flat room puts her */
