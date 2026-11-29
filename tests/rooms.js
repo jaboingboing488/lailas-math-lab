@@ -37,21 +37,37 @@ ok(!B.ev('roomTabs("bed")').includes('Common Room') && !B.ev('closetView()').inc
 ok(B.ev('revealOverlay()') === '', 'no reveal before 5,200');
 
 /* drawer */
-let r = J(B, `S.room='nook';bringHere('r:dtop:cup');return placed().filter(o=>o.key==='r:dtop:cup').map(o=>o.room)`);
-ok(r.join() === 'bed', 'tapping the nook copy puts only that one away: ' + r);
+/* every room is independent */
+const rooms = L => J(L, "return Object.fromEntries(['bed','nook'].map(r=>[r,roomItems(r).map(o=>o.id).sort().join()]))");
+const leaks = [];
+for (const [from, other] of [['nook', 'bed'], ['bed', 'nook']]) {
+  for (const id of J(open(html, '2026-11-29'), `return roomItems('${from}').map(o=>o.id)`)) {
+    if (id === 'me') continue;
+    for (const how of [`S.arrange=true;S.sel='${id}';worldAct('away')`, `worldAct('item',keyOf('${id}'))`]) {
+      const L = open(html, '2026-11-29'), before = rooms(L); L.ev(`S.room='${from}';` + how); const after = rooms(L);
+      if (after[other] !== before[other] || after[from].split(',').includes(id)) leaks.push(from + ' ' + id);
+    }
+  }
+}
+ok(!leaks.length, 'taking anything out of one room never changes the other room ' + leaks.slice(0, 5).join('; '));
+let r;
 const C = open(html, '2026-11-29');
-r = J(C, `S.room='nook';bringHere('r:dlamp:starlamp');const l=placed().filter(o=>o.key==='r:dlamp:starlamp');return[l.length,l[0].room,l[0].on]`);
-ok(r[0] === 1 && r[1] === 'nook' && /f:shelf/.test(r[2]), 'one lamp: it moves to the room she picks and sits on a surface ' + r);
-r = J(C, `bringHere('r:dlamp:starlamp');return placed().filter(o=>o.key==='r:dlamp:starlamp').length`);
-ok(r === 0, 'tap again puts it away');
-r = J(C, `bringHere('r:dlamp:starlamp');return placed().filter(o=>o.key==='r:dlamp:starlamp').map(o=>o.room)`);
-ok(r.join() === 'nook', 'and it can come back out');
+r = J(C, `S.room='nook';bringHere('r:dlamp:lamp');return placed().filter(o=>o.key==='r:dlamp:lamp').map(o=>o.room+':'+o.on).sort()`);
+ok(r.length === 2 && r[0].startsWith('bed') && /^nook:f:shelf/.test(r[1]), 'adding the lamp to the nook leaves the bedroom lamp where it is: ' + r);
+r = J(C, `bringHere('r:dlamp:lamp');return placed().filter(o=>o.key==='r:dlamp:lamp').map(o=>o.room)`);
+ok(r.join() === 'bed', 'tapping again takes out only the nook one');
+r = J(C, `bringHere('r:walldeco:shelf');const a=placed().filter(o=>o.key==='r:walldeco:shelf').length;bringHere('r:walldeco:shelf');return[a,placed().filter(o=>o.key==='r:walldeco:shelf').map(o=>o.room).join()]`);
+ok(r[0] === 2 && r[1] === 'bed', 'the bookshelf case: add in the nook, remove, bedroom keeps its shelf');
+r = J(C, `S.room='nook';S.arrange=true;S.sel='r:walldeco:shelf';S.room='bed';sendTo('nook');return placed().filter(o=>o.key==='r:walldeco:shelf').map(o=>o.room).join()`);
+ok(r === 'nook', 'the To button still moves one on purpose');
+r = J(C, `S.room='nook';worldAct('item','me');return placed().filter(o=>o.key==='me').map(o=>o.room)`);
+ok(r.join() === 'nook', 'there is only one of her');
 const owned = J(C, `const e=prizeEnv();return [...catalog().values()].filter(i=>i.o&&!STYLE_G.includes(i.g)&&itemOwned(i,e)).map(i=>i.key)`);
 const cant = J(C, `const bad=[];for(const k of ${JSON.stringify(owned)}){S.room='nook';if(!placed().some(o=>o.key===k&&o.room==='nook'))bringHere(k);if(!placed().some(o=>o.key===k&&o.room==='nook'))bad.push(k)}return bad`);
 ok(!cant.length, 'every one of her ' + owned.length + ' won room prizes can be placed in a new room' + (cant.length ? ': not ' + cant.slice(0, 6) : ''));
 ok(J(C, `const e=prizeEnv();const locked=[...catalog().values()].find(i=>i.o&&!itemOwned(i,e)&&!placed().some(o=>o.key===i.key));bringHere(locked.key);return placed().some(o=>o.key===locked.key)`) === false, 'a locked thing cannot be placed');
-r = J(C, `bringHere('f:bed');return[placed().filter(o=>o.key==='f:bed').map(o=>o.room),placed().filter(o=>o.on==='f:bed'&&o.room==='bed').length]`);
-ok(r[0].join() === 'nook' && r[1] === 0, 'furniture moves rooms; what was on it stays on solid ground');
+r = J(C, `S.room='nook';bringHere('f:bed');return placed().filter(o=>o.key==='f:bed').map(o=>o.room).sort().join()`);
+ok(r === 'bed,nook', 'a second bed in the nook does not take the bedroom bed');
 ok(Object.keys(J(C, 'return getAv()')).length <= 40, 'saved profile stays within the database rules');
 ok(J(C, 'return JSON.stringify(getAv().put).length') < 20000, 'saved arrangement is small');
 

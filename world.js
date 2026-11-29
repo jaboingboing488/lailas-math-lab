@@ -206,18 +206,19 @@ function freshSpot(room,it,here){
   const s=spots.find(([x,y])=>!here.some(o=>['floor','furn','me','tree'].includes(itemInfo(o.key).kind)&&Math.abs(o.x-x)<50&&Math.abs(o.y-y)<26))||spots[k%spots.length];
   return{x:s[0],y:it.kind==='furn'?Math.max(250,s[1]-30):s[1]};
 }
+/* Rooms are independent: each can have its own of anything she has won, and nothing done in one room touches another.
+   Only she and the Christmas tree exist once; bringing them here moves them. */
+const ONLY_ONE=['me','f:tree'];
 function bringHere(key){
   const room=curRoom(),it=itemInfo(key);if(!it||!itemOwned(it,prizeEnv()))return;
-  const all=placed(),here=all.filter(o=>o.room===room);
-  const mine=all.filter(o=>o.key===key),inHere=mine.find(o=>o.room===room);
+  const all=placed(),here=all.filter(o=>o.room===room),inHere=here.find(o=>o.key===key);
   if(inHere){putAway(inHere.id);return}
-  const spot=freshSpot(room,it,here),change={};
-  let id=mine.length?mine[0].id:key;
-  const base=basePut();if(!mine.length){let n=1;while((getAv().put||{})[id]||base[id]&&n<9){if(!(getAv().put||{})[id]&&!base[id])break;if((getAv().put||{})[id]===''||base[id])break;id=key+'~'+(++n)}}
-  change[id]=pack(Object.assign({room},spot));
-  /* whatever was resting on it stays behind on the floor of the old room */
-  if(mine.length)all.filter(o=>o.on===id&&o.room===mine[0].room).forEach(o=>change[o.id]=pack(Object.assign({},o,{on:'',y:itemInfo(o.key).kind==='wall'?o.y:Math.max(230,mine[0].y)})));
-  S.sel=id;savePut(change);render();
+  const spot=freshSpot(room,it,here);
+  let id=key,n=1;
+  const moved=ONLY_ONE.includes(key)&&all.find(o=>o.key===key);
+  if(moved)id=moved.id;
+  else while(all.some(o=>o.id===id))id=key+'~'+(++n);
+  S.sel=id;savePut({[id]:pack(Object.assign({room},spot))});render();
 }
 function putAway(id){
   if(keyOf(id)==='me')return;
@@ -372,11 +373,11 @@ function drawerPanel(cat,room){
   const env=prizeEnv(),R=styleR(room),P=partsFor(R),all=placed();
   const where={};all.forEach(o=>(where[o.key]=where[o.key]||[]).push(o.room));
   const list=[...catalog().values()].filter(it=>it.kind!=='tree'&&it.key!=='me'&&catOf(it)===cat&&(where[it.key]||(itemOwned(it,env)||listable(it,env))));
-  const rank=it=>where[it.key]?(where[it.key].includes(room)?0:2):itemOwned(it,env)?1:3;
+  const rank=it=>where[it.key]&&where[it.key].includes(room)?0:itemOwned(it,env)||where[it.key]?1:2;
   list.sort((a,b)=>rank(a)-rank(b));
   const btn=it=>{
     const own=itemOwned(it,env)||!!where[it.key],here=where[it.key]&&where[it.key].includes(room);
-    const why=!own?itemLock(it,env):here?'Here. Tap to put away.':where[it.key]?`In ${roomBy(where[it.key][0]).name}. Tap to bring it here.`:'In your drawer. Tap to put it here.';
+    const why=!own?itemLock(it,env):here?'In this room. Tap to take it out.':where[it.key]?`Tap to add one here too. ${roomBy(where[it.key][0]).name} keeps its own.`:'In your drawer. Tap to put it here.';
     const a=itemArt(it.key,R,P);
     return`<button class="item ${here?'on':''} ${own?'':'lock'}" ${own?'':'disabled'} data-act="item" data-v="${it.key}"><span class="th">${a?thumbSvg(a):''}</span><span class="tx"><b>${esc(it.name)}</b><small>${esc(why)}</small></span></button>`};
   let extra='';
@@ -386,7 +387,7 @@ function drawerPanel(cat,room){
     if(where['r:poster:mine']&&where['r:poster:mine'].includes(room))extra+=mineEditor(getRoom(getAv()));
   }
   const shown=list.slice(0,S.more===cat?999:60);
-  return`<p class="mute" style="padding-inline:6px">${cat==='top'?'Tabletop things sit on the bed, dresser, desk, shelves, windowsill, tables or the floor.':cat==='wall'?'Wall things can hang anywhere on the wall.':'Your storage drawer. Each thing can be in one room at a time.'}</p>${extra}<section class="items drawer">${shown.map(btn).join('')}</section>${list.length>shown.length?`<div class="row"><button class="btn quiet" data-act="more" data-v="${cat}">Show all ${list.length}</button></div>`:''}`;
+  return`<p class="mute" style="padding-inline:6px">${cat==='top'?'Tabletop things sit on the bed, dresser, desk, shelves, windowsill, tables or the floor.':cat==='wall'?'Wall things can hang anywhere on the wall.':'Your storage drawer. Every room has its own things: what you do here does not change the other rooms.'}</p>${extra}<section class="items drawer">${shown.map(btn).join('')}</section>${list.length>shown.length?`<div class="row"><button class="btn quiet" data-act="more" data-v="${cat}">Show all ${list.length}</button></div>`:''}`;
 }
 function stylePanel(room){
   const env=prizeEnv(),R=styleR(room),here=roomItems(room),has=k=>here.some(o=>o.key===k);
@@ -409,7 +410,10 @@ function selBar(room){
 }
 function sendTo(room){
   const from=curRoom(),all=placed(),o=all.find(q=>q.id===S.sel);if(!o||!roomOpen(roomBy(room)))return;
-  const it=itemInfo(o.key),there=all.filter(q=>q.room===room),spot=freshSpot(room,it,there),change={[o.id]:pack(Object.assign({room},spot))};
+  const it=itemInfo(o.key),there=all.filter(q=>q.room===room),spot=freshSpot(room,it,there);
+  /* if that room already has one, this one simply leaves; the other room is not disturbed */
+  if(there.some(q=>q.key===o.key)){S.room=room;putAway(o.id);return}
+  const change={[o.id]:pack(Object.assign({room},spot))};
   all.filter(q=>q.on===o.id&&q.room===from).forEach(q=>change[q.id]=pack({room,x:spot.x+(q.x-o.x),y:spot.y+(q.y-o.y),on:o.id}));
   S.room=room;savePut(change);render();
 }
