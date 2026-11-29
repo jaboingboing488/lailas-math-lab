@@ -16,9 +16,16 @@ const ROOMS=[
   {id:'studio',name:'Art and Music Studio',at:40000,win:1,look:{wallcol:'#F6E7C8',view:'day',curtains:'lav'}},
   {id:'champ',name:"Champions' Hall",at:50000,look:{wallcol:'#D9C79A'}}
 ];
+/* her star total, remembered until the history changes (it is asked for many times while drawing) */
+let STARS=null;
+function starsNow(){
+  const l=S.sessions;
+  if(!STARS||STARS.a!==l||STARS.n!==l.length||STARS.f!==l[0])STARS={a:l,n:l.length,f:l[0],v:stats().stars};
+  return STARS.v;
+}
 const roomBy=id=>ROOMS.find(r=>r.id===id)||ROOMS[0];
-const roomOpen=(r,stars)=>(stars==null?stats().stars:stars)>=r.at;
-const openRooms=()=>{const n=stats().stars;return ROOMS.filter(r=>roomOpen(r,n))};
+const roomOpen=(r,stars)=>(stars==null?starsNow():stars)>=r.at;
+const openRooms=()=>{const n=starsNow();return ROOMS.filter(r=>roomOpen(r,n))};
 const curRoom=()=>{const r=roomBy(S.room||'bed');return roomOpen(r)?r.id:'bed'};
 
 /* ---------- what exists ---------- */
@@ -51,7 +58,7 @@ function catalog(){
       C.set(`r:${g.k}:${o.id}`,{key:`r:${g.k}:${o.id}`,g:g.k,o,name:o.name,kind});
     });
   });
-  worldPrizes().forEach(p=>C.set(p.key,p));
+  worldPrizes().concat(owlItems()).forEach(p=>C.set(p.key,p));
   return CATMEMO=C;
 }
 const itemInfo=key=>catalog().get(key);
@@ -60,6 +67,7 @@ const keyOf=inst=>String(inst).split('~')[0];
 function itemOwned(it,env){
   if(!it)return false;
   if(it.o)return prizeUnlocked(it.o,env);
+  if(it.owl)return owlOwned(it);
   if(it.world)return env.stars>=it.at;
   if(it.key==='f:tree')return xmas();
   return true;
@@ -139,7 +147,7 @@ const pack=o=>`${o.room}|${Math.round(o.x)}|${Math.round(o.y)}|${o.on||''}`;
 const unpack=(inst,v)=>{const[room,x,y,on]=String(v).split('|');return{id:inst,key:keyOf(inst),room,x:+x,y:+y,on:on||''}};
 /* the starting arrangement: exactly what her one old room showed, with the nook now a room of its own */
 function basePut(){
-  const av=getAv(),R=getRoom(av),P={},stars=stats().stars;
+  const av=getAv(),R=getRoom(av),P={},stars=starsNow();
   const add=(key,room,x,y,on)=>{if(!itemInfo(key))return;let id=key,n=1;while(P[id])id=key+'~'+(++n);P[id]=pack({room,x,y,on});return id};
   const home=(key,dx)=>{const it=itemInfo(key);if(!it)return[200,280];if(it.at)return it.at;const b=ARTBOX[key]||[180,250,220,280];return[(b[0]+b[2])/2+(dx||0),b[3]]};
   const native=(key,room,on,dx)=>{const[x,y]=home(key,dx);add(key,room,x,y,on)};
@@ -353,6 +361,7 @@ function thumbSvg(a){const b=a.box,w=b[2]-b[0],h=b[3]-b[1],p=Math.max(w,h)*.06;r
 function itemLock(it,env){return it.world?(it.room?`${roomBy(it.room).name} prize: at ${it.at} stars`:`Journey prize: at ${it.at} stars`):lockText(it.o,env)}
 /* may a not-yet-won thing be listed at all? surprises stay surprises */
 function listable(it,env){
+  if(it.owl)return false; /* parcels stay a surprise */
   if(it.world){if(it.room)return roomOpen(roomBy(it.room),env.stars);if(it.way)return env.stars>=it.at;return false}
   const o=it.o;if(!o)return true;
   if(o.pres)return false;
@@ -388,7 +397,7 @@ function stylePanel(room){
     return`<div class="sect">${g.label}</div><section class="items">${g.opts.filter(o=>(!o.xmas||xmasWin()||prizeUnlocked(o,env)||R[g.k]===o.id)&&(!o.pres||prizeUnlocked(o,env))).map(btn).join('')}</section>`}).join('');
 }
 function roomTabs(room){
-  const n=stats().stars,open=ROOMS.filter(r=>roomOpen(r,n)),next=ROOMS.find(r=>!roomOpen(r,n));
+  const n=starsNow(),open=ROOMS.filter(r=>roomOpen(r,n)),next=ROOMS.find(r=>!roomOpen(r,n));
   return`<div class="seg wrap roomtabs">${open.map(r=>`<button class="${r.id===room?'on':''}" data-act="goroom" data-v="${r.id}">${esc(r.name)}</button>`).join('')}${next?`<button class="mystery" disabled>??? at ${next.at} stars</button>`:''}</div>`;
 }
 function selBar(room){
@@ -431,6 +440,7 @@ function worldAct(a,v,d){
     case'lights':toggleLights();return true;
     case'more':S.more=v;render();return true;
     case'reveal':openReveal(v);return true;
+    case'owl':owlOpen();return true;
   }
   return false;
 }
@@ -458,6 +468,8 @@ function dragMove(pt,client){
   if(!DRAG.hit||!S.arrange||!DRAG.moved)return false;
   const o=DRAG.hit,others=DRAG.items.filter(q=>q.id!==o.id&&q.on!==o.id);
   DRAG.pos=snapSpot(DRAG.room,o,pt.x+DRAG.dx,pt.y+DRAG.dy,others);
+  /* for her, the bed or seat under the finger counts, wherever her feet are */
+  if(o.key==='me'){const under=snapSpot(DRAG.room,o,pt.x,pt.y,others);if(under.on)DRAG.pos=under}
   showMove(o.id,DRAG.pos);
   DRAG.kids.forEach(k=>showMove(k.o.id,{x:DRAG.pos.x+k.dx,y:DRAG.pos.y+k.dy,on:o.id}));
   return true;
@@ -486,7 +498,7 @@ function worldPointers(){
 
 /* ---------- the surprise when a new room opens ---------- */
 const roomSeen=id=>(getAv().gifts||[]).includes('room:'+id);
-const pendingRoom=()=>{const n=stats().stars;return ROOMS.find(r=>r.at&&roomOpen(r,n)&&!roomSeen(r.id))};
+const pendingRoom=()=>{const n=starsNow();return ROOMS.find(r=>r.at&&roomOpen(r,n)&&!roomSeen(r.id))};
 const REVEAL_VIEWS=['home','closet','results','spres','esres','fbres'];
 function revealOverlay(){
   if(!REVEAL_VIEWS.includes(S.view)||!S.home)return'';
@@ -508,7 +520,7 @@ function worldBook(env){
     return`<section class="card trk" style="--c:#7A5CC8"><div class="row between"><h3>${esc(r.name)} prizes</h3><span class="pill">${w} of ${l.length}</span></div><div class="pbar"><i style="width:${Math.round(100*w/l.length)}%"></i></div>${next?`<p class="mute">Next: <b>${esc(next.name)}</b> at <b class="num">${next.at}</b> stars.</p>`:'<p class="mute">Everything in this room is yours!</p>'}</section>`}).join('');
   return rows;
 }
-const worldSnapKeys=()=>{const n=stats().stars;return worldPrizes().filter(p=>n>=p.at&&!p.start).map(p=>[p.key,p.name])};
+const worldSnapKeys=()=>{const n=starsNow();return worldPrizes().filter(p=>n>=p.at&&!p.start).map(p=>[p.key,p.name])};
 
 /* ---------- starting up ---------- */
 function worldInit(){

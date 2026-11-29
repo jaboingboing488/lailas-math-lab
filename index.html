@@ -404,13 +404,16 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 .usmap text{fill:#14172A;font-weight:800;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:rgba(255,255,255,.75);stroke-width:2.4px}
 .mapzoom .usmap{max-width:250px;margin-inline:auto}
 .mapinfo{display:flex;flex-direction:column;gap:2px;background:var(--card2);border-radius:14px;padding:10px 12px;margin-top:8px;box-shadow:inset 0 0 0 2px #E5409B}
+.owlcard{box-shadow:inset 0 0 0 2px #B58BE8,var(--shadow)}
+.owlpic svg{width:74px;height:52px}
 :root.hw .hero{box-shadow:inset 0 0 0 2px rgba(255,140,40,.7),var(--shadow)}
 </style>
 </head><body>
 <div id="app"></div>
-<script src="world.js?v=w1"></script>
+<script src="world.js?v=w2"></script>
 <script src="worldprizes.js?v=w1"></script>
 <script src="usmap.js?v=m1"></script>
+<script src="owl.js?v=o1"></script>
 <script>
 "use strict";
 /* ---------- helpers ---------- */
@@ -920,6 +923,9 @@ function stats(){
   /* the longest run she has ever had: streak prizes are earned once and kept */
   let best=0,len=0,prev='';
   [...days].sort().forEach(d=>{len=prev&&keyAdd(prev,1)===d?len+1:1;prev=d;if(len>best)best=len});
+  /* from the day after Christmas a feather can carry the streak over a missed day (never lowers anything) */
+  const owl=owlStreak(days,dayKey(Date.now()));
+  if(owl){streak=owl.streak;best=Math.max(best,owl.best)}
   const items=mathSess().flatMap(s=>(s.items||[]).map(i=>Object.assign({ts:s.ts,mode:s.mode},i)));
   return{stars,streak,best,items,sessions:ss.length};
 }
@@ -1115,8 +1121,8 @@ function prizeList(){
   ROOM_G.forEach(g=>g.dup||g.opts.forEach(o=>{if(o.id==='none'||o.id==='mine'||o.xmas||o.pres)return;out.push({key:'r:'+g.k+':'+o.id,x:o,name:o.name+' ('+g.label.toLowerCase()+')',kind:'room',g})}));
   return out;
 }
-function prizeSnap(){const env=prizeEnv();return new Set(prizeList().concat(xmasList()).filter(p=>prizeUnlocked(p.x,env)).map(p=>p.key).concat(treeSnapKeys().concat(worldSnapKeys()).map(k=>k[0])))}
-function prizeNew(snap){const env=prizeEnv();return prizeList().concat(xmasList()).filter(p=>!snap.has(p.key)&&prizeUnlocked(p.x,env)).map(p=>p.name).concat(treeSnapKeys().concat(worldSnapKeys()).filter(k=>!snap.has(k[0])).map(k=>k[1]))}
+function prizeSnap(){const env=prizeEnv();return new Set(prizeList().concat(xmasList()).filter(p=>prizeUnlocked(p.x,env)).map(p=>p.key).concat(treeSnapKeys().concat(worldSnapKeys(),owlSnapKeys()).map(k=>k[0])))}
+function prizeNew(snap){const env=prizeEnv();return prizeList().concat(xmasList()).filter(p=>!snap.has(p.key)&&prizeUnlocked(p.x,env)).map(p=>p.name).concat(treeSnapKeys().concat(worldSnapKeys(),owlSnapKeys()).filter(k=>!snap.has(k[0])).map(k=>k[1]))}
 
 /* ---------- run setup ---------- */
 const PRIOR={sub2:3,sub3o:3,sub3t:3,sub3b:3,subz:3,sub32:3,add3:1,word:1.5,miss:1.5,mulA:2,mulB:2,mulC:2,mulD:2,mul10:2,mulE:2,mulmiss:1.5,mulword:1.5,divA:2.5,divB:2.5,divC:2.5,divD:2.5,divmiss:1.5,divword:1.5};
@@ -2527,7 +2533,7 @@ function homeView(){
     <div class="stats"><div class="stat"><b class="num">${st.stars}</b><span>stars</span></div><div class="stat"><b class="num">${st.streak}</b><span>day streak</span></div><div class="stat"><b class="num">${S.sessions.length}</b><span>sessions</span></div></div>
     <div class="journey">${journeySvg(st.stars)}<p>${nextTxt}</p></div></section>
   ${bdayCountdown()}
-  ${halloween()?halloweenCard():''}${xmas()?xmasCard():presentsHome()}
+  ${halloween()?halloweenCard():''}${xmas()?xmasCard():presentsHome()}${owlCard()}
   ${playbookHtml()}
   ${affirmHtml()}
   ${homeReview()}
@@ -5069,7 +5075,7 @@ function act(a,v,d){
     case'qhear':if(r&&r.qs)say(mathSpeech(r.qs[r.i]));break;
     case'nqhear':if(nq)say(nqSpeech(nq.qs[nq.i]));break;
     case'fdhear':if(fd){const x=fd.rounds[fd.i];say('Build the '+x.div+'. Tap the 4 teams that play in it.')}break;
-    case'nav':S.view=v;if(v!=='parent'){S.unlocked=false}S.pinErr=false;render();break;
+    case'nav':S.view=v;S.owlShow=null;if(v!=='parent'){S.unlocked=false}S.pinErr=false;render();break;
     case'av':setAv(d.k,v);break;
     case'roomarea':S.roomArea=v;S.more=null;S.reveal=null;S.revealExtra=0;render();break;
     case'totree':{const t=placed().find(o=>o.key==='f:tree');S.room=t?t.room:'bed'}S.roomArea='tree';S.reveal=null;S.revealExtra=0;S.view='closet';render();break;
