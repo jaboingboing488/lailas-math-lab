@@ -175,8 +175,22 @@ function basePut(){
   ROOMS.forEach(r=>{if(r.at&&stars>=r.at)worldPrizes().filter(p=>p.room===r.id&&p.start).forEach(p=>add(p.key,r.id,p.start[0],p.start[1]))});
   return P;
 }
+/* things that can appear later and so are never part of the frozen arrangement: the built-ins and a new room's first pieces */
+function newPieces(){
+  const P={},stars=starsNow();
+  BASICS.forEach(b=>{if(b.key!=='f:tree'||xmas())P[b.key]=pack({room:b.key.startsWith('f:shelf')?'nook':'bed',x:b.at[0],y:b.at[1]})});
+  ROOMS.forEach(r=>{if(r.at&&stars>=r.at)worldPrizes().filter(p=>p.room===r.id&&p.start).forEach(p=>{P[p.key]=pack({room:r.id,x:p.start[0],y:p.start[1]})})});
+  return P;
+}
+/* Once, after the shared copy has arrived: write down the whole arrangement. From then on the old one-room settings are
+   not consulted, so an out-of-date computer cannot shift anything. Everyone starts from the same data, so copies agree. */
+function freezeLayout(){
+  const a=getAv();if(a.lv>=1)return false;
+  const put=Object.assign(basePut(),a.put||{});
+  a.put=put;a.lv=1;store.set('lmath.avatar',a);touchProfile();return true;
+}
 function placed(){
-  const P=Object.assign(basePut(),getAv().put||{});
+  const a=getAv(),P=Object.assign(a.lv>=1?newPieces():basePut(),a.put||{});
   return Object.keys(P).filter(k=>P[k]&&itemInfo(keyOf(k))).map(k=>unpack(k,P[k])).filter(o=>o.key!=='f:tree'||xmas());
 }
 function roomItems(room){

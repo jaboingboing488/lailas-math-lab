@@ -27,6 +27,7 @@ An **incident** is a break in the service. A **problem** is the cause. A **known
 | ID | Weakness | Workaround | Planned action |
 |---|---|---|---|
 | KE-01 | Not tested on the child's actual devices or on Safari | Refresh each device after a release; report anything odd | Owner check after major releases |
+| KE-06 | Practice uploaded more than two weeks late appears on other computers at their next first launch of a day | Reopen the next day | None planned |
 | KE-02 | A session deleted by hand in the database can be re-uploaded by a device that still holds it (60 days) | Delete on the database after the devices have refreshed | None planned |
 | KE-03 | Present gifts: 24 exist; after they are all opened, later presents show only a message | None needed in the first season | Add gifts before December 2027 |
 | KE-04 | The football season calendar needs a yearly update | Season bar shows it is over | Yearly standard change |

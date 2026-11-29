@@ -410,7 +410,7 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 </style>
 </head><body>
 <div id="app"></div>
-<script src="world.js?v=w4"></script>
+<script src="world.js?v=w5"></script>
 <script src="worldprizes.js?v=w1"></script>
 <script src="usmap.js?v=m1"></script>
 <script src="owl.js?v=o1"></script>
@@ -429,7 +429,9 @@ const store={
 };
 /* every "today" in the app is today in Eastern time, whatever the device clock says */
 const ETF=new Intl.DateTimeFormat('en-CA',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
-const dayKey=ts=>ETF.format(ts);
+/* formatting a date is slow and every screen asks for the same ones thousands of times, so remember them */
+const DAYKEYS=new Map();
+const dayKey=ts=>{let k=DAYKEYS.get(ts);if(k===undefined){if(DAYKEYS.size>30000)DAYKEYS.clear();DAYKEYS.set(ts,k=ETF.format(ts))}return k};
 const keyAdd=(k,n)=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10)};
 const keyNum=k=>{const[y,m,d]=k.split('-').map(Number);return Math.round(Date.UTC(y,m-1,d)/86400000)};
 const etNow=()=>{const k=dayKey(Date.now()),[y,m,d]=k.split('-').map(Number);return{y,m:m-1,d,key:k,n:keyNum(k)}};
@@ -815,6 +817,11 @@ function uploadMissing(snap){
   mine.forEach(s=>{if(!there.has(s.id)&&s.ts>floor&&(pending.has(s.id)||s.ts>recent)){pending.add(s.id);pushSession(s)}});
   saveLocalCopy();
 }
+/* between full checks: send again anything still waiting that the last two weeks should have held */
+function resendWaiting(snap,since){
+  const there=new Set(snap.docs.map(d=>d.id));
+  new Map([...histMap.values(),...store.get('lmath.sessions',[])].map(s=>[s.id,s])).forEach(s=>{if(pending.has(s.id)&&s.ts>since&&!there.has(s.id))pushSession(s)});
+}
 async function initDb(){
   HC.db=await hcOpen();
   if(HC.db){
@@ -825,10 +832,13 @@ async function initDb(){
   if(!db){S.sync='local';render();return}
   try{
     initProfileSync();
-    /* The whole history is checked on every launch. Asking only for sessions newer than the newest one here missed
-       practice that another computer uploaded late, so stars (and the prizes they open) disagreed between homes. */
+    /* The whole history is checked once a day on each computer, and on a computer that does not have it yet. Other
+       launches ask for the last two weeks. The daily full check is what catches practice another computer uploaded very late. */
+    const today=dayKey(Date.now()),newest=histMap.size?Math.max(...[...histMap.values()].map(s=>s.ts)):0;
+    const full=!(HC.db&&store.get('lmath.histFull',0)&&newest)||store.get('lmath.fullDay','')!==today;
+    const since=full?0:newest-14*86400000;
     let first=true,checked=false;
-    db.recent(0,snap=>{
+    db.recent(since,snap=>{
       S.sync='live';
       const got=snap.docs.map(d=>cleanSession(d.id,d.data())).filter(Boolean);
       got.forEach(s=>histMap.set(s.id,s));
@@ -837,9 +847,12 @@ async function initDb(){
       hcPut(got);
       syncDbSessions();
       refreshSessions();saveLocalCopy();
-      if(!checked&&!(snap.metadata&&snap.metadata.fromCache)){checked=true;uploadMissing(snap)}
+      if(!checked&&!(snap.metadata&&snap.metadata.fromCache)){
+        checked=true;
+        if(full){uploadMissing(snap);store.set('lmath.fullDay',today)}else resendWaiting(snap,since);
+      }
       if(!QUIET_VIEWS.includes(S.view))render();
-      if(first){
+      if(first&&full){
         first=false;
         if(!(HC.db&&store.get('lmath.histFull',0))){if(snap.docs.length<1000)store.set('lmath.histFull',1);else if(db.older)backfillHistory()}
       }
@@ -916,6 +929,7 @@ function initProfileSync(){
     remoteSeen=true;
     if(!snap.exists()){if(store.get('lmath.profileTs',0))store.set(PDIRTY,true);pushProfile();return}
     reconcileProfile(cleanProfile(snap.data()||{}));
+    freezeLayout();
   },()=>{});
 }
 function pushSession(s){
@@ -1012,7 +1026,7 @@ function bdayHome(){
 }
 function bdayCountdown(){
   const l=bdayLeft();if(l===null||l<1||l>30)return'';
-  return`<section class="card bdcount"><div class="hwtop"><b class="hwnum num">${l}</b><div><h3>${l===1?'day':'days'} until your birthday!</h3><span class="mute">On your birthday there is a surprise, a gift, and all your stars count double.</span></div></div><div class="pbar"><i style="width:${Math.round(100*(30-l)/30)}%"></i></div></section>`;
+  return`<section class="card bdcount"><div class="hwtop"><b class="hwnum num">${l}</b><div><h3>${l===1?'day':'days'} until your birthday!</h3><span class="mute">On your birthday there is a surprise, a gift, all your stars count double, and your daily limits are doubled.</span></div></div><div class="pbar"><i style="width:${Math.round(100*(30-l)/30)}%"></i></div></section>`;
 }
 function bdayRoom(){
   if(!isBirthday())return'';
@@ -1036,8 +1050,8 @@ const playbookBonus=cat=>!playbookState().done&&playbookState(cat).done?PB_BONUS
 const PB_NOTE="Today's Playbook complete! +"+PB_BONUS+' bonus stars';
 function starsToday(){
   if(Date.now()<LIMITS_FROM)return'';
-  const u=dayStars(Date.now());
-  return`<p class="mute"><b class="num">${Math.min(u.all,DAY_CAP)}</b> of ${DAY_CAP} stars earned today. Limits: math ${SUB_CAP.math}, spelling ${SUB_CAP.spell}, Español ${SUB_CAP.es}, geography ${SUB_CAP.geo}, sports ${SUB_CAP.sport}.</p>`;
+  const now=Date.now(),u=dayStars(now),c=k=>subCap(k,now);
+  return`<p class="mute"><b class="num">${Math.min(u.all,dayCap(now))}</b> of ${dayCap(now)} stars earned today${capTimes(now)>1?' (birthday: double limits)':''}. Limits: math ${c('math')}, spelling ${c('spell')}, Español ${c('es')}, geography ${c('geo')}, sports ${c('sport')}.</p>`;
 }
 function playbookHtml(){
   const p=playbookState(),row=(ok,l)=>`<div class="pbrow ${ok?'on':''}"><i>${ok?'✓':''}</i><span>${l}</span></div>`;
@@ -1073,6 +1087,9 @@ const LIMITS_FROM=Date.parse('2026-11-29T00:00:00-05:00');
 const DAY_CAP=250,SUB_CAP={math:100,spell:100,es:150,geo:70,sport:70};
 const CAP_NAME={math:'math',spell:'spelling',es:'Español',geo:'geography',sport:'sports'};
 const capCat=s=>s.mode==='nfl'||s.mode==='soc'?'sport':pbCat(s);
+/* on her birthday every limit is doubled, so "every star counts double" stays true */
+const capTimes=ts=>{const b=bdayDate();if(!b)return 1;const[,m,d]=dayKey(ts).split('-').map(Number);return m-1===b.m&&d===b.d?2:1};
+const dayCap=ts=>DAY_CAP*capTimes(ts),subCap=(cat,ts)=>SUB_CAP[cat]*capTimes(ts);
 function dayStars(ts){
   const k=dayKey(ts),u={all:0,math:0,spell:0,es:0,geo:0,sport:0};
   S.sessions.forEach(x=>{if(dayKey(x.ts)!==k)return;const n=x.stars||0;u.all+=n;const c=capCat(x);if(c)u[c]+=n});
@@ -1081,14 +1098,14 @@ function dayStars(ts){
 /* how many more stars this subject can earn today */
 function starRoom(cat,ts){
   ts=ts||Date.now();if(ts<LIMITS_FROM)return Infinity;
-  const u=dayStars(ts);return Math.max(0,Math.min(SUB_CAP[cat]-u[cat],DAY_CAP-u.all));
+  const u=dayStars(ts);return Math.max(0,Math.min(subCap(cat,ts)-u[cat],dayCap(ts)-u.all));
 }
 function applyLimits(s){
   const cat=capCat(s),room=cat?starRoom(cat,s.ts):Infinity;
   S.capped=null;
-  if(s.stars>room){S.capped={cat,all:DAY_CAP-dayStars(s.ts).all<=room,lost:s.stars-room};s.stars=room}
+  if(s.stars>room){S.capped={cat,ts:s.ts,all:dayCap(s.ts)-dayStars(s.ts).all<=room,lost:s.stars-room};s.stars=room}
 }
-const capNotes=()=>{const c=S.capped;if(!c)return[];return[c.all?`That is today's limit of ${DAY_CAP} stars! More practice still counts toward mastery. Come back tomorrow for more stars.`:`That is today's ${CAP_NAME[c.cat]} star limit (${SUB_CAP[c.cat]}). Try another subject for more stars today.`]};
+const capNotes=()=>{const c=S.capped;if(!c)return[];return[c.all?`That is today's limit of ${dayCap(c.ts)} stars! More practice still counts toward mastery. Come back tomorrow for more stars.`:`That is today's ${CAP_NAME[c.cat]} star limit (${subCap(c.cat,c.ts)}). Try another subject for more stars today.`]};
 /* Stars pay once a day for each activity. A second round of the same activity that day is practice only. */
 function actOf(s){
   const it=(s.items&&s.items[0])||{};
@@ -1100,7 +1117,11 @@ function actOf(s){
 }
 const actDone=key=>{const t=dayKey(Date.now());return S.sessions.some(s=>dayKey(s.ts)===t&&actOf(s)===key)};
 const keyCat=key=>{const[a,b]=String(key).split(':'),k=a==='rev'?b:a;return k==='sp'||k==='spell'?'spell':k==='es'?'es':k==='geo'?'geo':k==='nfl'||k==='soc'||k==='fb'?'sport':'math'};
-const starTag=key=>actDone(key)?'<small class="dn">&#10003; stars earned today</small>':starRoom(keyCat(key))<1?'<small class="dn">Today\u2019s star limit reached</small>':'';
+const starTag=key=>{
+  if(!actDone(key))return starRoom(keyCat(key))<1?'<small class="dn">Today\u2019s star limit reached</small>':'';
+  const t=dayKey(Date.now()),paid=S.sessions.some(s=>(s.stars||0)>0&&dayKey(s.ts)===t&&actOf(s)===key);
+  return paid?'<small class="dn">&#10003; stars earned today</small>':'<small class="dn">Today\u2019s star limit reached</small>';
+};
 const REP_NOTE='Practice round: you already earned stars for this activity today. Try a different activity, or come back tomorrow for more stars!';
 const sumStars=l=>l.reduce((n,s)=>n+(s.stars||0),0);
 /* school stars = math, spelling, Español and geography. Sports quizzes do not count. */
@@ -4527,7 +4548,12 @@ const TREE_AT={x:-170,y:260};
 /* [half width, height, centre height] of each tier of branches, in room units */
 const TIERS=[[58,52,60],[52,50,86],[45,48,112],[38,46,138],[31,42,164],[23,38,188],[15,34,210]];
 const treeHalf=y=>Math.max(0,...TIERS.map(([r,h,c])=>y<c-h/2||y>c+h/2?0:r*(c+h/2-y)/h));
-const scored=s=>(s.stars||0)>0;
+/* rounds that count toward decorations: every round that earned stars, and the first of each activity each day (so a
+   daily star limit never stops a decoration, while repeating one activity over and over still does not add up) */
+function countedRounds(){
+  const seen=new Set();
+  return S.sessions.slice().sort((a,b)=>a.ts-b.ts).filter(s=>{const k=dayKey(s.ts)+'|'+actOf(s),first=!seen.has(k);seen.add(k);return first||(s.stars||0)>0});
+}
 const isReview=s=>String((s.items&&s.items[0]&&s.items[0].a)||'').startsWith('rev:');
 const MISSIONS={
   math:['Math','math sessions',s=>pbCat(s)==='math'],
@@ -4547,7 +4573,7 @@ const DECOR=[['lt_warm','Warm white lights','math',1],['lt_rain','Rainbow lights
   ['tr_bows','Big red bows','playbook',1],['tr_star','Gold star topper','playbook',9]
 ].map(a=>({id:a[0],name:a[1],m:a[2],n:a[3]}));
 function treeCounts(){
-  const ss=S.sessions.filter(s=>xmasWinKey(dayKey(s.ts))&&scored(s)),c={},days={};
+  const ss=countedRounds().filter(s=>xmasWinKey(dayKey(s.ts))),c={},days={};
   for(const k in MISSIONS)if(MISSIONS[k][2])c[k]=ss.filter(MISSIONS[k][2]).length;
   ss.forEach(s=>{const k=pbCat(s);if(k){const d=dayKey(s.ts);(days[d]=days[d]||new Set()).add(k)}});
   c.playbook=Object.values(days).filter(d=>d.has('math')&&d.has('spell')&&(d.has('es')||d.has('geo'))).length;
@@ -4660,7 +4686,7 @@ function treePanel(){
   const list=DECOR.filter(d=>win||c[d.m]>=d.n).map(d=>{const un=c[d.m]>=d.n,m=MISSIONS[d.m],h=on.has(d.id);
     return`<button class="item ${h?'on':''} ${un?'':'lock'}" ${un?'':'disabled'} data-act="decor" data-v="${d.id}"><span class="th"><svg viewBox="-16 -16 32 32" aria-hidden="true">${decorIcon(d.id)}</svg></span><span class="tx"><b>${esc(d.name)}</b><small>${un?(h?'On your tree. Tap to take it off.':'Tap to hang it'):`${m[0]}: ${c[d.m]} of ${d.n} ${m[1]}`}</small></span></button>`}).join('');
   return presentsPanel()+`<section class="card"><div class="row between"><h3>Decorate your tree</h3><span class="pill">${won.length} of ${DECOR.length} won</span></div>
-    <p class="mute">Each mission wins its own decorations through December 24. Sessions that earn stars count. Decorations you win are yours every Christmas.</p>
+    <p class="mute">Each mission wins its own decorations through December 24. The first round of each activity each day counts, even after a star limit. Decorations you win are yours every Christmas.</p>
     <div class="row">${won.length?'<button class="btn" data-act="hangall">Hang everything</button><button class="btn quiet" data-act="hangnone">Take everything down</button>':'<span class="mute">Finish a mission to win your first decoration.</span>'}</div></section>
     <section class="items">${list}</section>`;
 }
@@ -4926,13 +4952,14 @@ function n64Place(svg,low){
   cv.getContext('2d').drawImage(low,0,0);
 }
 let L3=null,L3p=null;
-function lab3d(){return L3p||(L3p=import('./room3d.js?v=w1').then(m=>{L3=m.webglOk?m:false;if(L3)setTimeout(()=>{n64Pass();room3dPass()},0);return L3}).catch(e=>{console.warn('3D unavailable',e);L3=false;return false}))}
+function lab3d(){return L3p||(L3p=import('./room3d.js?v=w2').then(m=>{L3=m.webglOk?m:false;if(L3)setTimeout(()=>{n64Pass();room3dPass()},0);return L3}).catch(e=>{console.warn('3D unavailable',e);L3=false;return false}))}
 function room3dPass(){
   const box=document.querySelector('.roombox');
   if(!box){if(L3)L3.unmountRoom();return}
   if(!L3)return;
   if(L3.attachRoom(box))box.classList.add('is3d');
   const sc=scene3d(curRoom());
+  sc.avKey=JSON.stringify(Object.assign({},getAv(),{put:0,look:0,trim:0,gifts:0,lv:0}));
   sc.key=JSON.stringify([sc.room,sc.items,sc.meta,sc.lights,sc.xmas,sc.window,sc.back,sc.front,getAv()]);
   L3.mountScene(box,sc).then(()=>box.classList.add('is3d')).catch(e=>{console.error(e);box.classList.remove('is3d');const f=box.querySelector('svg.roomsvg');if(f)f.style.opacity=1});
 }

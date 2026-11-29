@@ -10,9 +10,11 @@
 1. `git pull --rebase` (another session or computer may have released).
 2. Make the change. Raise `?v=` tags for changed scripts (see configuration.md).
 3. `node tests/run.js` must print `ALL CHECKS PASSED`.
-4. For anything visual, look at it in a browser with the database blocked.
+4. For anything visual or in the rooms: `node tests/browser/smoke.js` (needs Chrome; the database is blocked), and look at the screenshots.
 5. Add a row to changes.md, commit with the project's no-reply author, push.
-6. Wait for GitHub Pages, then confirm the new version is being served.
+6. GitHub Actions runs the checks again and publishes only if they pass (Actions > checks). Confirm the new version is being served.
+
+After changing older room artwork run `node tools/measure-art.js`. The state map is rebuilt with `node tools/make-map.js <states-albers-10m.json>`.
 
 ## Roll back
 `git revert <commit>` then push. Never rewrite published history. Saved data is additive, so older versions ignore newer fields.
@@ -42,7 +44,7 @@
 ## Calendar of automatic events
 | When | What |
 |---|---|
-| Every day from November 29, 2026 | Star limits (Eastern time): 250 in all; math 100, spelling 100, Spanish 150, geography 70, sports 70. Football collection bonuses are outside them |
+| Every day from November 29, 2026 | Star limits (Eastern time): 250 in all; math 100, spelling 100, Spanish 150, geography 70, sports 70, all doubled on the birthday. Football collection bonuses are outside them |
 | Day after Thanksgiving to December 31 | Christmas decorations; tree |
 | To December 24 | Christmas prizes and tree decorations can be won |
 | December 1 to 24 | A present for each day with schoolwork |

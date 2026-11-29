@@ -15,7 +15,9 @@ Everything the service depends on. Update this table when an item is added, repl
 | CI-08 | `sw.js`, `manifest.webmanifest`, icons | Offline use and install | CI-01 to CI-07 |
 | CI-09 | `firestore.rules` | Database access rules (live only after publishing) | CI-11 |
 | CI-10 | `tools/weekly-report.js` | Builds the weekly summary from the history | CI-11 |
-| CI-15 | `tests/` | Release checks with made-up data (Christmas, rooms, Owl Post, scoring) | CI-01 to CI-06 |
+| CI-15 | `tests/` | Release checks with made-up data, and a real-browser check in `tests/browser/` | CI-01 to CI-06 |
+| CI-16 | `tools/measure-art.js`, `tools/make-map.js` | Rebuild art positions and the state map | CI-02, CI-05 |
+| CI-17 | `.github/workflows/checks.yml` | Runs the checks and publishes the site only if they pass | CI-12 |
 
 ## Platforms and suppliers
 | ID | Item | Role |
@@ -29,4 +31,4 @@ Everything the service depends on. Update this table when an item is added, repl
 Browsers cache scripts. When a script changes, raise its `?v=` tag in `index.html` and `sw.js`, and raise `CACHE` in `sw.js`.
 
 ## Saved data (`profile` > `avatar`)
-`room` (starting arrangement), `put` (moved things), `look` (room colours), `trim` (tree decorations), `gifts` (opened presents, parcels, seen rooms). The database rules allow at most 40 keys here.
+`room` (the old one-room settings), `put` (the whole arrangement once `lv` is 1), `look` (room colours), `trim` (tree decorations), `gifts` (opened presents, parcels, seen rooms). The database rules allow at most 40 keys here. Anything new in this data needs its own pattern in `cleanAvatar` and a line in `tests/sync.js`, or it will be blanked on arrival.

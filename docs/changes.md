@@ -11,6 +11,7 @@ Changes to `firestore.rules` are always Normal and take effect only when the own
 
 | Date | Commit | Release |
 |---|---|---|
+| 2026-11-28 | (upkeep) | Birthday doubles the daily limits; truthful limit labels; limited first rounds count toward decorations; saved arrangement; history downloaded in full once a day; faster dates and 3D redraw; browser check and build scripts in the repo; publishing only after checks pass |
 | 2026-11-28 | (sync fix, emergency) | Room arrangements survive syncing between computers; copy names include the room (INC-05) |
 | 2026-11-28 | (scoring) | Daily star limits from November 29 and rounding only the final result; main branch protected against force pushes and deletion |
 | 2026-11-28 | (rooms fix) | Each room is independent: adding or taking out in one room never changes another (INC-04) |

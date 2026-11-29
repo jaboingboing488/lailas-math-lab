@@ -853,6 +853,12 @@ async function buildItem(item,sc,n){
   rec.obj=g;return rec;
 }
 
+/* everything that decides how a thing looks (not where it is) */
+function signature(item,sc){
+  const art=item.art||'',me=item.kind==='me',built=['f:bed','f:dresser','f:desk','f:shelfA','f:shelfB'].includes(item.key);
+  return JSON.stringify([item.key,item.kind,art,item.box,item.model,item.tree,item.rug,art.includes('url(#')?sc.defs:'',built||item.model?sc.meta:'',me?sc.avKey:'']);
+}
+export const reusedCount=()=>R3?R3.reused||0:0;
 export async function mountScene(box,sc){
   const S=room3dRenderer();
   if(S.canvas.parentElement!==box)box.appendChild(S.canvas);
@@ -873,8 +879,13 @@ export async function mountScene(box,sc){
   const jobs=[{inner:sc.window,R:5,k:.8,emi:.75,zOf:()=>({z:.016}),shadow:.3},{inner:sc.back,R:3,k:.9,emi:.3,zOf:()=>({z:.012}),shadow:.4},
     {inner:sc.front,R:10,k:.85,emi:.3,zOf:q=>{if(q.y1<208)return{z:.05};const z=Math.max(.05,floorZ(q.y1));return{z,dy:-planePt(0,q.y1,z).y,top:0,blob:1,cast:1}}}];
   for(const j of jobs){if(!j.inner)continue;const c=await svgCanvas(wrap(j.inner),FW*2,660);if(j.shadow)built.add(wallShadow(c,.004,j.shadow));built.add(reliefLayer(c,j,pick))}
-  let n=0;
-  for(const item of sc.items){const rec=await buildItem(item,sc,n++);if(!rec)continue;items[item.id]=rec;built.add(rec.obj)}
+  let n=0;const kept=[];
+  for(const item of sc.items){
+    const sig=signature(item,sc),old=S.content&&S.items&&S.items[item.id],i=n++;
+    if(old&&old.sig===sig){ /* looks the same as before: keep the finished model and only move it */
+      const rec=Object.assign({},old,{item:Object.assign({},item),n:i});if(item.model==='tree')rec.item.kind='floor';if(item.rug)rec.item.rug=1;items[item.id]=rec;kept.push(rec);continue}
+    const rec=await buildItem(item,sc,i);if(!rec)continue;rec.sig=sig;items[item.id]=rec;built.add(rec.obj);
+  }
   const winX=X2(202);
   const sun=new THREE.SpotLight('#FFE3AE',26,14,.34,.9,1.3);sun.position.set(winX,1.35,-.6);sun.target.position.set(X2(190),0,2.8);
   sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.bias=-.0004;sun.shadow.normalBias=.03;sun.shadow.camera.near=.2;sun.shadow.camera.far=12;
@@ -883,8 +894,9 @@ export async function mountScene(box,sc){
   const fill=new THREE.DirectionalLight('#EAF0FF',.38);fill.position.set(XC-2,3,6);built.add(fill);
   built.add(new THREE.HemisphereLight('#FFF4F8','#B88A60',.32));
   if(token!==S.token){disposeTree(built);return}
+  kept.forEach(rec=>built.add(rec.obj)); /* this lifts them out of the old picture before it is thrown away */
   if(S.content){S.scene.remove(S.content);disposeTree(S.content)}
-  S.content=built;S.items=items;S.key=sc.key;S.scene.add(built);
+  S.content=built;S.items=items;S.key=sc.key;S.scene.add(built);S.reused=kept.length;
   for(const k in items)placeItem(items[k]);
   req();
 }
