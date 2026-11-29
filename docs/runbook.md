@@ -35,7 +35,7 @@ After changing older room artwork run `node tools/measure-art.js`. The state map
 - Restore: clone that repository, run `node tools/restore.js <path to backup>` to see what is missing, then add `--write` (owner decision). Sessions are only ever added; `--profile` also replaces the profile.
 
 ## Moving to the private family link (owner steps)
-The key and ready-to-paste rules are kept privately, never in this repository.
+The key and ready-to-paste rules are kept privately, never in this repository. First run the private setup script once: it makes the key, writes the rules and instructions, and gives the weekly job the key.
 1. Firebase console > Firestore Database > Rules: paste the step 1 rules and publish.
 2. Open the family link once on the first computer. Parent area > Settings should say it uses the private link.
 3. Open the link once on every other computer or tablet. Until then that device saves practice only on itself.
