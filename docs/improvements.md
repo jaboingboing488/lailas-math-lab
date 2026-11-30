@@ -2,7 +2,7 @@
 
 | ID | Improvement | Why | Priority | Status |
 |---|---|---|---|---|
-| CIR-01 | Tighten database access (details in the private register) | Information security | High | Built and tested locally; the owner turns it on (runbook) |
+| CIR-01 | Tighten database access (details in the private register) | Information security | High | Done 2026-11-29 |
 | CIR-02 | Lower star formulas and daily limits, applied only from a switch date | Prizes should last | High | Done 2026-11-28 on this site, effective November 29 |
 | CIR-03 | Try the rooms on the child's tablet and note what is awkward | Warranty, user experience (KE-01) | High | Open |
 | CIR-04 | Protect the `main` branch against force pushes | Continuity | Medium | Done 2026-11-28 |

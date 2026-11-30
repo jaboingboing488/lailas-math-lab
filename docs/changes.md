@@ -11,6 +11,7 @@ Changes to `firestore.rules` are always Normal and take effect only when the own
 
 | Date | Commit | Release |
 |---|---|---|
+| 2026-11-29 | (database rules) | Owner published the family sign-in rules. Checked: signed-out reads are refused; the backup and weekly jobs pass signed in. To go back, publish `firestore.rules` |
 | 2026-11-29 | 4539729, 5027730 | Optional family sign-in (no PIN needed to sign in) with locked database rules kept ready (not published); browser security policy; offline use includes the 3D rooms; whole history read in pages once a day; 3D redraws free their graphics memory; nightly backup, restore and daily health checks; data jobs run their own copies of the scripts; the unused private link is removed. No database rule change |
 | 2026-11-28 | (records) | Weekly backup running in the private reports repository; improvement register updated |
 | 2026-11-28 | (family link and backups) | Private family link, off until the owner publishes new rules; weekly full backup and restore tools; "Synced" shows only after a real server answer |

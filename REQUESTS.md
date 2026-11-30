@@ -21,5 +21,5 @@ Status: **Live** = released and checked in a test browser with the database bloc
 | 2026-11-28 | Lowest star formulas and daily limits | Live, limits apply from November 29 |
 | 2026-11-28 | Taking something out of one room must not change another | Live |
 | 2026-11-28 | Protect the main branch | Done |
-| 2026-11-29 | Family sign-in with locked rules | Released; the owner turns it on (runbook) |
+| 2026-11-29 | Family sign-in with locked rules | Done; rules published by the owner |
 | 2026-11-29 | Nightly backup and daily health check; data jobs run their own scripts | Released |
