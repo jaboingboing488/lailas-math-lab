@@ -23,3 +23,4 @@ Status: **Live** = released and checked in a test browser with the database bloc
 | 2026-11-28 | Protect the main branch | Done |
 | 2026-11-29 | Family sign-in with locked rules | Done; rules published by the owner |
 | 2026-11-29 | Nightly backup and daily health check; data jobs run their own scripts | Released |
+| 2026-12-02 | Spelling words for the December 3 test | Live |
