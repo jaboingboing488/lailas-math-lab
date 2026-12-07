@@ -11,6 +11,7 @@ Changes to `firestore.rules` are always Normal and take effect only when the own
 
 | Date | Commit | Release |
 |---|---|---|
+| 2026-12-07 | (spelling list) | New 12-word spelling list, selected for her once |
 | 2026-12-07 | (sync) | Everything saved on the device stays in the list when the history loads without it (a present could appear, then vanish) |
 | 2026-12-07 | (sync) | Practice saved on a screen that had not loaded its history stays visible when an older read arrives (a present could vanish) |
 | 2026-12-06 | (data jobs) | Weekly report covers the newest finished week; more pull times; health check checks the report's week (PRB-12) |
