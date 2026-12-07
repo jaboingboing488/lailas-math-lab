@@ -720,12 +720,12 @@ function hcOpen(){
 const hcAll=h=>new Promise(res=>{try{const r=h.transaction('sessions').objectStore('sessions').getAll();r.onsuccess=()=>res(r.result||[]);r.onerror=()=>res([])}catch(e){res([])}});
 function hcPut(list){if(!HC.db||!list.length)return;try{const st=HC.db.transaction('sessions','readwrite').objectStore('sessions');list.forEach(s=>st.put(s))}catch(e){}}
 
-/* what she did on this screen since it opened always stays, even if a read that started earlier arrives without it */
-const savedHere=new Set();
+/* Everything this device holds stays in the list, whatever a read of the database or of the device's history returns:
+   it is real practice, and a present or prize that has been shown must never go away. (Re-sending to the database is separate, see uploadMissing.) */
 function mergedSessions(){
   const byId=new Map();
   (dbSessions||[]).forEach(s=>byId.set(s.id,s));
-  store.get('lmath.sessions',[]).forEach(s=>{if(!byId.has(s.id)&&(dbSessions===null||pending.has(s.id)||savedHere.has(s.id)))byId.set(s.id,s)});
+  store.get('lmath.sessions',[]).forEach(s=>{if(!byId.has(s.id)&&true)byId.set(s.id,s)});
   return[...byId.values()].sort((a,b)=>b.ts-a.ts);
 }
 function refreshSessions(){S.sessions=mergedSessions()}
@@ -975,7 +975,7 @@ function pushSession(s){
 function saveSession(s){
   s.id='s'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
   applyLimits(s);
-  S.sessions.unshift(s);savedHere.add(s.id);
+  S.sessions.unshift(s);
   if(dbSessions){histMap.set(s.id,s);syncDbSessions()}
   hcPut([s]);
   pending.add(s.id);saveLocalCopy();

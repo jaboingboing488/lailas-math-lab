@@ -72,6 +72,15 @@ async function visit(online, when) {
     L.ev('takeDocs(JSON.parse(__d).map(s=>({id:s.id,data:()=>s,metadata:{}})))');
     ok(L.ev('presBoxes().length') === 4, "today's present stays when a read that started earlier arrives without it");
   }
+  /* the device's history store lacks a day that its saved copy still holds: nothing shown may go away when the history loads */
+  {
+    const L = load(html, { now: NOW, storage: { 'lmath.home': 'x' } });
+    const days = ['01', '02', '03', '04'].map(d => one('q' + d, Date.parse('2026-12-' + d + 'T18:00:00-05:00')));
+    L.ctx.__d = JSON.stringify(days); L.ev("S.sessions=JSON.parse(__d).reverse();store.set('lmath.sessions',S.sessions)");
+    const before = L.ev('presBoxes().length');
+    L.ev('takeDocs(JSON.parse(__d).slice(0,3).map(s=>({id:s.id,data:()=>s,metadata:{}})))');
+    ok(before === 4 && L.ev('presBoxes().length') === 4, 'a present shown from the saved copy stays after the history loads without that day');
+  }
   console.log(fail ? fail + ' FAILED' : 'ALL PASSED');
   process.exit(fail ? 1 : 0);
 })();
