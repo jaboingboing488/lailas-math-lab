@@ -10,6 +10,7 @@ An **incident** is a break in the service. A **problem** is the cause. A **known
 | INC-03 | 2026-11-28 | Found in testing, before release: the 3D room could redraw into a corner after a screen-size change | Release 4d2bbad | PRB-04 |
 | INC-04 | 2026-11-28 | Owner testing: taking a shelf out in one room also lost the shelf in another | Rooms made independent | PRB-06 |
 | INC-05 | 2026-11-28 | Found in audit: moved things and added copies were blanked when the room arrangement reached another computer; lists over 80 entries were cut | Sync fix release | PRB-07, PRB-08 |
+| INC-06 | 2026-12-06 | Weekly e-mail not delivered: the data pull finished after the routine stopped waiting | Run by hand; permanent fix PRB-12 |
 
 ## Problems (closed)
 | ID | Cause | Fix |
@@ -26,6 +27,7 @@ An **incident** is a break in the service. A **problem** is the cause. A **known
 | PRB-09 | The 3D drawing files were not saved for offline use, so rooms went flat offline after an install or update | They are saved with the page; a test checks every file the room reaches |
 | PRB-10 | The daily history check stopped at the 1000 newest sessions | The whole history is read in pages |
 | PRB-11 | Each 3D redraw left pictures and light shadows on the graphics card | Everything thrown away is freed; the browser check measures it |
+| PRB-12 | GitHub started the weekly data pull hours late, after the routine gave up; a pull after midnight would also have built the wrong week | The report always covers the newest finished week (over from Sunday 6 pm Eastern); many pull times; the routine retries Sunday and Monday, skips if already sent, and reports a failure once after Monday noon; the daily check flags a report for an old week |
 
 ## Known errors (open)
 | ID | Weakness | Workaround | Planned action |

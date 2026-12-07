@@ -11,6 +11,7 @@ Changes to `firestore.rules` are always Normal and take effect only when the own
 
 | Date | Commit | Release |
 |---|---|---|
+| 2026-12-06 | (data jobs) | Weekly report covers the newest finished week; more pull times; health check checks the report's week (PRB-12) |
 | 2026-12-02 | (spelling list) | Spelling list for the December 3 test (12 words ending in le), selected for her until the day after the test |
 | 2026-11-29 | (database rules) | Owner published the family sign-in rules. Checked: signed-out reads are refused; the backup and weekly jobs pass signed in. To go back, publish `firestore.rules` |
 | 2026-11-29 | 4539729, 5027730 | Optional family sign-in (no PIN needed to sign in) with locked database rules kept ready (not published); browser security policy; offline use includes the 3D rooms; whole history read in pages once a day; 3D redraws free their graphics memory; nightly backup, restore and daily health checks; data jobs run their own copies of the scripts; the unused private link is removed. No database rule change |
