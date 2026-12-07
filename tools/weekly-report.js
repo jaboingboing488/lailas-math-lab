@@ -1,4 +1,5 @@
-// Laila's Lab weekly report. Usage: node weekly.js csv YYYY-MM   |   node weekly.js report [YYYY-MM-DD as "today"]
+// Laila's Lab weekly report. Usage: node weekly.js csv YYYY-MM   |   node weekly.js report [YYYY-MM-DD] [--out FILE]
+// "report" with no date covers the newest finished week (see lastWeekEnd); a date is read as that week's "today".
 // Reads her practice history from the database, in Eastern time. Needs Node 18+, curl and firestore.js beside it.
 // Once the rules are locked, set FAMILY_EMAIL and FAMILY_PASSWORD.
 const {createClient}=require('./firestore.js');
@@ -7,6 +8,16 @@ const dayKey=ts=>new Intl.DateTimeFormat('en-CA',{timeZone:ET,year:'numeric',mon
 const timeOf=ts=>new Intl.DateTimeFormat('en-US',{timeZone:ET,hour:'numeric',minute:'2-digit'}).format(ts);
 const keyAdd=(k,n)=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.UTC(y,m-1,d+n)).toISOString().slice(0,10)};
 const dow=k=>{const[y,m,d]=k.split('-').map(Number);return new Date(Date.UTC(y,m-1,d)).getUTCDay()};
+/* The week the email is about. A week counts as over from 6 pm on its Sunday, Eastern time. Any run from then until the next
+   Sunday 6 pm covers that same week, so a run that GitHub starts hours late gives the same answer as one that starts on time. */
+const lastWeekEnd=(now=Date.now())=>{const k=dayKey(now-18*36e5);return keyAdd(k,-dow(k))};
+/* writes the report unless the file already holds the same report (the time it was made does not count), so repeat runs add no commits */
+function saveReport(file,rep){
+  const fs=require('fs'),same=a=>JSON.stringify(Object.assign({},a,{generatedAt:0}));
+  let old=null;try{old=JSON.parse(fs.readFileSync(file,'utf8'))}catch(e){}
+  if(old&&same(old)===same(rep))return false;
+  fs.writeFileSync(file,JSON.stringify(rep,null,1)+'\n');return true;
+}
 const dec=v=>{if('integerValue' in v)return +v.integerValue;if('doubleValue' in v)return +v.doubleValue;if('stringValue' in v)return v.stringValue;if('booleanValue' in v)return v.booleanValue;
   if('arrayValue' in v)return(v.arrayValue.values||[]).map(dec);if('mapValue' in v){const o={};for(const k in(v.mapValue.fields||{}))o[k]=dec(v.mapValue.fields[k]);return o}return null};
 /* every session, oldest first. Reading goes through firestore.js, which signs in when an account is configured. */
@@ -70,13 +81,16 @@ function report(sessions,today){
     totalSessionsEver:sessions.length
   };
 }
-module.exports={fetchAll,csv,report,dayKey};
+module.exports={fetchAll,csv,report,dayKey,lastWeekEnd,saveReport};
 if(require.main===module){
   try{
-    const [cmd,arg]=process.argv.slice(2),sessions=fetchAll();
+    const argv=process.argv.slice(2),oi=argv.indexOf('--out'),outFile=oi>=0?argv.splice(oi,2)[1]:null,[cmd,arg]=argv,sessions=fetchAll();
     if(!sessions.length)throw new Error('the database returned no sessions');
     if(cmd==='csv')console.log(csv(sessions,arg));
     else if(cmd==='months')console.log([...new Set(sessions.map(s=>dayKey(s.ts).slice(0,7)))].join('\n'));
-    else console.log(JSON.stringify(report(sessions,arg||dayKey(Date.now())),null,1));
+    else{
+      const rep=Object.assign(report(sessions,arg||lastWeekEnd()),{generatedAt:new Date().toISOString()});
+      if(outFile)saveReport(outFile,rep);else console.log(JSON.stringify(rep,null,1));
+    }
   }catch(e){console.error('FAILED',e.message);process.exit(1)}
 }

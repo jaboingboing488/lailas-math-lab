@@ -79,12 +79,23 @@ ok(all.length === fixture.sessions.length && all.every((s, i) => !i || all[i - 1
 const rep = weekly.report(all, '2026-11-29'), csv = weekly.csv(all, '2026-11').split('\n');
 ok(rep.totalSessionsEver === all.length && rep.today === '2026-11-29' && csv[0].startsWith('Date,Day,') && csv.length > 1, 'it builds the report and the session log');
 
+/* the email always covers the newest finished week, however late the job starts */
+const wk = (iso, want) => weekly.lastWeekEnd(Date.parse(iso)) === want;
+ok(wk('2026-12-06T22:59:59Z', '2026-11-29') && wk('2026-12-06T23:00:00Z', '2026-12-06'), 'a week is over from Sunday 6 pm Eastern');
+ok(wk('2026-12-07T01:10:00Z', '2026-12-06') && wk('2026-12-07T15:00:00Z', '2026-12-06') && wk('2026-12-13T22:59:59Z', '2026-12-06'), 'a late or repeated run gives the same week until the next Sunday 6 pm');
+ok(wk('2026-07-12T21:59:59Z', '2026-07-05') && wk('2026-07-12T22:00:00Z', '2026-07-12'), 'the same in summer time');
+const outFile = path.join(tmp, 'rep.json'), r1 = weekly.report(all, '2026-11-29');
+ok(weekly.saveReport(outFile, Object.assign({}, r1, { generatedAt: 'a' })) === true && weekly.saveReport(outFile, Object.assign({}, r1, { generatedAt: 'b' })) === false, 'a repeat run leaves the saved report alone');
+ok(weekly.saveReport(outFile, Object.assign({}, r1, { sessions: r1.sessions + 1, generatedAt: 'c' })) === true, 'changed data is saved');
+ok(health.dueWeekEnd(Date.parse('2026-12-07T16:59:59Z')) === '2026-11-29' && health.dueWeekEnd(Date.parse('2026-12-07T17:00:00Z')) === '2026-12-06', 'the report is due Monday noon');
+
 /* health */
 const data = path.join(tmp, 'data'); fs.mkdirSync(path.join(data, 'latest'), { recursive: true });
 const report = d => fs.writeFileSync(path.join(data, 'latest', 'report.json'), JSON.stringify({ today: d }));
 report('2026-11-29');
 ok(health.data(data, NOW + 3600000).length === 0, 'fresh data is healthy: ' + health.data(data, NOW));
 ok(health.data(data, NOW + 3 * DAY).some(x => /older than 2 days/.test(x)), 'an old backup is reported');
+report('2026-11-22'); ok(health.data(data, NOW).some(x => /weekly report/.test(x)), 'a report for an older week is reported');
 report('2026-11-01'); ok(health.data(data, NOW).some(x => /weekly report/.test(x)), 'an old report is reported');
 report('not a date'); ok(health.data(data, NOW).some(x => /weekly report/.test(x)), 'a broken report date is reported');
 ok(health.data(path.join(tmp, 'empty'), NOW).length === 2, 'missing files are reported');

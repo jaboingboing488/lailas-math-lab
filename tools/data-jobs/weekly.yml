@@ -4,11 +4,11 @@ name: Weekly data pull
 # the secrets. A failed run makes GitHub notify the owner.
 on:
   schedule:
-    # Sundays, four tries (UTC) because GitHub can start scheduled jobs late. Unchanged data makes no commit.
-    - cron: '17 19 * * 0'
-    - cron: '17 21 * * 0'
-    - cron: '17 22 * * 0'
+    # The report covers the newest finished week (a week ends Sunday 6 pm Eastern), so any run from Sunday 6 pm to the next
+    # Sunday 6 pm gives the same answer. GitHub starts scheduled jobs late or skips some, so there are many tries (UTC).
+    # Unchanged data makes no commit.
     - cron: '17 23 * * 0'
+    - cron: '17 1,3,5,7,9,11,13,15 * * 1'
   workflow_dispatch: {}
 permissions:
   contents: write
@@ -29,9 +29,8 @@ jobs:
         run: |
           S="scripts/weekly-report.js"
           mkdir -p latest log
-          node "$S" report > latest/report.json.new
-          node -e "JSON.parse(require('fs').readFileSync('latest/report.json.new','utf8'))"
-          mv latest/report.json.new latest/report.json
+          node "$S" report --out latest/report.json
+          node -e "JSON.parse(require('fs').readFileSync('latest/report.json','utf8'))"
           months="$(node "$S" months)"
           for m in $months; do node "$S" csv "$m" > "log/sessions-$m.csv"; done
           cp log/*.csv latest/
