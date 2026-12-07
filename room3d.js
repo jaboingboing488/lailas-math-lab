@@ -168,6 +168,23 @@ function hairGroup(spec,mat){
   }else{G.add(cap(1.06))}
   return G;
 }
+/* a relaxed hand: palm, four fingers and a thumb, turned a little so the front view shows the palm */
+function hand(s,skinM){
+  const H=new THREE.Group();H.position.set(s*40.3,196-133.4,2.4);H.scale.setScalar(1.2);H.rotation.y=-s*.7;H.rotation.z=s*.05;
+  H.add(ball(0,-3.2,0,1,skinM,[2.6,4.2,4.4]));
+  [[-3.1,4.6],[-1.05,5.5],[1.05,5.2],[3.1,4]].forEach(([z,len],i)=>H.add(limb([0,-6.2,z*.92],[(i%2?.25:-.25),-6.2-len,z*1.08],1.25,skinM)));
+  H.add(limb([0,-2.2,3.9],[.5,-5.4,5.9],1.5,skinM));
+  return H;
+}
+/* a scarf around the neck: a thick collar with a short tail and two stripes down the front */
+function scarf3d(cols){
+  const G=new THREE.Group(),a=M.cloth(cols[0],.85),b=M.cloth(cols[1],.85);
+  const pts=[];for(let i=0;i<24;i++){const t=i/24*Math.PI*2;pts.push(new THREE.Vector3(Math.cos(t)*18.5,196-90.5,Math.sin(t)*13.5))}
+  const r1=new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts,true),48,3.6,12,true),a);r1.castShadow=true;G.add(r1);
+  const tail=new THREE.Mesh(new RoundedBoxGeometry(9,24,3,2,1.2),a);tail.position.set(7,196-103,15.4);tail.rotation.z=.07;tail.castShadow=true;G.add(tail);
+  [-3,3].forEach(y=>{const st=new THREE.Mesh(new RoundedBoxGeometry(9.4,2.2,3.4,2,.8),b);st.position.set(7+.2,196-103+y*1.4-3,15.5);st.rotation.z=.07;G.add(st)});
+  return G;
+}
 /* the whole figure, standing with its feet on y = 0 */
 async function buildAvatar(spec,opt){
   opt=opt||{};
@@ -190,9 +207,9 @@ async function buildAvatar(spec,opt){
   /* arms */
   [-1,1].forEach(s=>{
     const sl=spec.long?132:119;
-    G.add(limb([s*27,196-103,0],[s*34,196-135,2],4.8,skinM));
-    G.add(limb([s*27,196-103,0],[s*33.4,196-sl,1],6.2,topM));
-    G.add(ball(s*34,196-139.6,2.4,5.4,skinM));
+    G.add(limb([s*27,196-103,0],[s*40,196-135,2],4.8,skinM));
+    G.add(limb([s*27,196-103,0],[s*38.4,196-sl,1],6.2,topM));
+    G.add(hand(s,skinM));
     G.add(ball(s*28,196-103,0,7,topM));
   });
   /* head */
@@ -204,6 +221,7 @@ async function buildAvatar(spec,opt){
     G.add(decalPatch(32,31,88,93,zf,opt.maps.face,28,30));
   }
   G.add(hairGroup(spec,hairM));
+  if(spec.scarf)G.add(scarf3d(spec.scarf));
   /* chest art (numbers, stripes, logos) */
   if(opt.maps&&opt.maps.top){
     const zf=(x,y)=>{const hw=20+9*Math.max(0,Math.min(1,(y-92)/38)),a=(x-60)/hw,q=1-a*a;return q>0?.68*hw*Math.sqrt(q)+.5:-4};
@@ -829,7 +847,9 @@ async function buildItem(item,sc,n){
   if(['f:bed','f:dresser','f:desk','f:shelfA','f:shelfB'].includes(item.key)){rec.obj=await furniture(item,sc.meta);return rec}
   if(item.kind==='me'){
     if(!sc.avatar)return null;
-    const maps=await avatarMaps(sc.avatar),g=await buildAvatar(sc.avatar,{maps});rec.obj=g;rec.legs=g.userData.legs||[];return rec;
+    const maps=await avatarMaps(sc.avatar),g=await buildAvatar(sc.avatar,{maps});
+    /* a little taller in the room: scaled inside a holder so feet stay on the floor and placement code is unchanged */
+    const W=new THREE.Group();g.scale.setScalar(1.1);W.add(g);W.userData=g.userData;rec.obj=W;rec.legs=g.userData.legs||[];return rec;
   }
   if(item.model){
     const g=new THREE.Group(),m=item.model==='tree'?bigTree(item.tree.decor,item.tree.boxes):FLOOR3D[item.model]&&FLOOR3D[item.model]({accent:sc.meta.accent});
