@@ -1,6 +1,6 @@
 # Requests
 
-Features the owner has asked for. Add new requests here as they come in. Earlier history is in [docs/changes.md](docs/changes.md).
+Features the owner has asked for. Add new requests here as they come in. What is still to do is in [UPDATES.md](UPDATES.md). Earlier history is in [docs/changes.md](docs/changes.md).
 
 Status: **Live** = released and checked in a test browser with the database blocked. Nothing here has been confirmed on the child's own devices.
 
