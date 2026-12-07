@@ -62,6 +62,16 @@ async function visit(online, when) {
   ok(v.L.mem['lmath.fullDay'] !== JSON.stringify('2026-12-09'), 'a failed full read is not counted');
   v = await visit(true, NOW + 4 * DAY);
   ok(v.log.pages > 0 && v.L.mem['lmath.fullDay'] === JSON.stringify('2026-12-09'), 'it runs as soon as there is a connection');
+  /* a present must never vanish: practice saved before the history had loaded stays when an older read arrives */
+  {
+    const L = load(html, { now: NOW, storage: { 'lmath.home': 'x' } });
+    const days = ['01', '02', '03'].map(d => one('p' + d, Date.parse('2026-12-' + d + 'T18:00:00-05:00')));
+    L.ctx.__d = JSON.stringify(days); L.ev("S.sessions=JSON.parse(__d).reverse();store.set('lmath.sessions',S.sessions)");
+    L.ev("saveSession({ts:Date.now(),mode:'guided',home:'x',total:1,correct:1,secs:5,stars:6,items:[{t:'sub2',ok:1,h:0}]})");
+    L.ev('pending.clear();saveLocalCopy()');
+    L.ev('takeDocs(JSON.parse(__d).map(s=>({id:s.id,data:()=>s,metadata:{}})))');
+    ok(L.ev('presBoxes().length') === 4, "today's present stays when a read that started earlier arrives without it");
+  }
   console.log(fail ? fail + ' FAILED' : 'ALL PASSED');
   process.exit(fail ? 1 : 0);
 })();

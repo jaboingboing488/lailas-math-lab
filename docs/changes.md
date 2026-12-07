@@ -11,6 +11,7 @@ Changes to `firestore.rules` are always Normal and take effect only when the own
 
 | Date | Commit | Release |
 |---|---|---|
+| 2026-12-07 | (sync) | Practice saved on a screen that had not loaded its history stays visible when an older read arrives (a present could vanish) |
 | 2026-12-06 | (data jobs) | Weekly report covers the newest finished week; more pull times; health check checks the report's week (PRB-12) |
 | 2026-12-02 | (spelling list) | Spelling list for the December 3 test (12 words ending in le), selected for her until the day after the test |
 | 2026-11-29 | (database rules) | Owner published the family sign-in rules. Checked: signed-out reads are refused; the backup and weekly jobs pass signed in. To go back, publish `firestore.rules` |
