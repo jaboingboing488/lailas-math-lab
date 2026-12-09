@@ -285,6 +285,7 @@ textarea.txt{font:inherit;padding:12px 14px;border:0;border-radius:14px;backgrou
 .plr em{display:block;font-style:normal;color:var(--mute);font-size:.72rem;font-weight:600}
 .lesson p{line-height:1.5}
 .tabbar>div{gap:2px}.tab{font-size:.66rem}
+@media(min-width:960px){.roombox{margin-inline:-110px}}
 .roombox{border-radius:22px;overflow:hidden;box-shadow:var(--shadow);background:#FBE3EC;line-height:0}
 .roomsvg{display:block;width:100%;height:auto}
 svg.n64{opacity:0}
@@ -412,8 +413,8 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 </style>
 </head><body>
 <div id="app"></div>
-<script src="world.js?v=w5"></script>
-<script src="worldprizes.js?v=w1"></script>
+<script src="world.js?v=w5a"></script>
+<script src="worldprizes.js?v=w1a"></script>
 <script src="usmap.js?v=m1"></script>
 <script src="owl.js?v=o1"></script>
 <script>
@@ -1683,14 +1684,15 @@ function journeySvg(stars){
   /* six stops show at a time; the map slides along as she travels */
   let idx=0;STOPS.forEach((p,i)=>{if(stars>=p.at)idx=i});
   const W=6,s0=Math.max(0,Math.min(idx-2,STOPS.length-W)),V=STOPS.slice(s0,s0+W),X=i=>28+i*48.8;
+  /* every other name sits one line lower, so long neighbours never run into each other */
   const k=idx-s0;let rx=X(k);if(idx<STOPS.length-1&&k<W-1)rx+=(stars-STOPS[idx].at)/(STOPS[idx+1].at-STOPS[idx].at)*(X(k+1)-X(k));
   let g=`<line x1="${X(0)}" x2="${X(W-1)}" y1="28" y2="28" stroke="rgba(255,255,255,.35)" stroke-width="3" stroke-linecap="round"/><line x1="${X(0)}" x2="${rx.toFixed(1)}" y1="28" y2="28" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`;
   V.forEach((p,i)=>{
     const reached=stars>=p.at;
-    g+=`<g opacity="${reached?1:.65}"><circle cx="${X(i)}" cy="28" r="9" fill="${p.c}" stroke="#fff" stroke-width="1.5"/></g><text x="${X(i)}" y="52" text-anchor="middle">${stopName(p,stars)}</text>`;
+    g+=`<g opacity="${reached?1:.65}"><circle cx="${X(i)}" cy="28" r="9" fill="${p.c}" stroke="#fff" stroke-width="1.5"/></g><text x="${X(i)}" y="${i%2?64:52}" text-anchor="middle">${stopName(p,stars)}</text>`;
   });
   g+=`<g transform="translate(${rx.toFixed(1)} 28)"><path d="M-3-3C-9-12-17-10-15-3C-12-5-7-5-3-3ZM3-3C9-12 17-10 15-3C12-5 7-5 3-3Z" fill="#fff" stroke="#E3B94F" stroke-width="1"/><circle r="5.5" fill="#E3B94F" stroke="#fff" stroke-width="1.4"/></g>`;
-  return`<svg viewBox="0 0 300 58" role="img" aria-label="Your broom journey">${g}</svg>`;
+  return`<svg viewBox="0 0 300 69" role="img" aria-label="Your broom journey">${g}</svg>`;
 }
 const ICON={
   home:'<svg viewBox="0 0 24 24"><path d="M3 11.5 12 4l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="currentColor"/></svg>',
@@ -4438,7 +4440,7 @@ ITEMS.push(
 const BAT=`<path d="M0-1C-6-8-13-6-17 0C-12-1-9 1-8 4C-6 2-3 2 0 5C3 2 6 2 8 4C9 1 12-1 17 0C13-6 6-8 0-1Z" fill="#1A1020"/><circle cy="1" r="3" fill="#1A1020"/><path d="M-2.4-2L-2-5.4L-.6-3ZM2.4-2L2-5.4L.6-3Z" fill="#1A1020"/><circle cx="-1.2" cy=".6" r=".6" fill="#FF9A3C"/><circle cx="1.2" cy=".6" r=".6" fill="#FF9A3C"/>`;
 function hwBack(){
   const web=`<g stroke="#6B6B80" opacity=".6" stroke-width=".9" fill="none"><path d="M0 0H74M0 0L66 28M0 0L44 56M0 0V74"/><path d="M18 0Q16 15 0 18M36 0Q31 26 0 36M54 0Q46 38 0 54M70 0Q60 48 0 70"/></g>`;
-  return web+`<g transform="translate(480 0) scale(-1 1)">${web}</g>`
+  return`<g transform="translate(${-roomLX()} 0)">${web}</g><g transform="translate(${roomRX()} 0) scale(-1 1)">${web}</g>`
     +[[142,18,.9],[254,12,.8],[444,64,1],[60,150,.7]].map(b=>`<path d="M${b[0]} 0V${b[1]-4}" stroke="#6B6B80" stroke-width=".7" opacity=".6"/><g transform="translate(${b[0]} ${b[1]}) scale(${b[2]})">${BAT}</g>`).join('');
 }
 function hwFront(){
@@ -4483,7 +4485,7 @@ function xmasKey(k){
 const xmas=()=>xmasKey(etNow().key);
 const xmasWinKey=k=>xmasKey(k)&&!(+String(k).slice(5,7)===12&&+String(k).slice(8,10)>24);
 const xmasWin=()=>xmasWinKey(etNow().key);
-const roomLX=()=>124;
+const roomLX=()=>184,roomRX=()=>540;
 const xmasStars=()=>sumStars(S.sessions.filter(s=>!['nfl','soc'].includes(s.mode)&&xmasWinKey(dayKey(s.ts))));
 if(xmas()&&document.documentElement)document.documentElement.classList.add('xmas');
 {
@@ -4535,7 +4537,7 @@ function xmasCard(){
 }
 /* free trim for the flat room (the 3D room builds its own) */
 function xmasTrim(){
-  let s='';const L=roomLX(),N=L>124?6:5,W=(480+L)/N;
+  let s='';const L=roomLX(),N=6,W=(roomRX()+L)/N;
   for(let k=0;k<N;k++){
     const a=-L+k*W,b=a+W;
     s+=`<path d="M${a} 3Q${a+W/2} 27 ${b} 3" stroke="#1F6B3A" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M${a} 3Q${a+W/2} 27 ${b} 3" stroke="#2E8A4F" stroke-width="3" stroke-dasharray="3 2" fill="none"/>`;
@@ -4665,12 +4667,36 @@ function presBoxes(){
 }
 const boxSvg=(c,r,w,h)=>`<rect x="${-w/2}" y="${-h}" width="${w}" height="${h}" rx="1.6" fill="${c}" stroke="${darken(c,.35)}" stroke-width=".7"/><rect x="${-w*.09}" y="${-h}" width="${w*.18}" height="${h}" fill="${r}"/><rect x="${-w/2-1}" y="${-h-2.4}" width="${w+2}" height="4" rx="1.2" fill="${lighten(c,.12)}" stroke="${darken(c,.35)}" stroke-width=".6"/><rect x="${-w*.09}" y="${-h-2.4}" width="${w*.18}" height="4" fill="${r}"/><path d="M0 ${-h-2}Q${-w*.45} ${-h-12} ${-w*.12} ${-h-3}M0 ${-h-2}Q${w*.45} ${-h-12} ${w*.12} ${-h-3}" fill="none" stroke="${r}" stroke-width="2"/>`;
 
+/* ----- where ornaments hang: one list of places, spread evenly over the front of the tree (more where it is wide) ----- */
+const TREE_HANG={or_cane:7,or_abc:5,or_bauble:10,or_farol:6,or_heart:6,or_poinsettia:5,or_globe:6,or_orange:6,or_snow:8,or_soccer:4,or_football:4,tr_bows:6};
+let SLOTS=null;
+function treeSlots(){
+  if(SLOTS)return SLOTS;
+  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+  const total=Object.values(TREE_HANG).reduce((a,b)=>a+b,0),got=[],wide=treeHalf(44);
+  while(got.length<total){
+    let best=null;
+    for(let c=0;c<60;){
+      const y=42+rnd()*162;if(rnd()*wide>treeHalf(y))continue;
+      const f=rnd()*2-1,x=Math.sin(f*1.2)*treeHalf(y);c++;
+      let d=1e9;for(const s of got)d=Math.min(d,Math.hypot(x-s.x,y-s.y));
+      if(!best||d>best.d)best={x,y,f,d};
+    }
+    got.push(best);
+  }
+  return SLOTS=got;
+}
+/* {ornament id: [[height, across -1..1], ...]} for what is hung */
+function treeSpots(hung){
+  const ids=DECOR.map(d=>d.id).filter(id=>TREE_HANG[id]&&hung.includes(id)),slots=treeSlots(),out={};
+  let i=0;
+  for(let k=0;k<10;k++)ids.forEach(id=>{if(k<TREE_HANG[id]){const s=slots[i++];(out[id]=out[id]||[]).push([+s.y.toFixed(1),+s.f.toFixed(3)])}});
+  return out;
+}
+
 /* ----- the flat drawing of the tree (the 3D room builds its own in room3d.js) ----- */
-function decorFlat(id,i){
-  /* the i-th place for this kind of ornament on the front of the tree */
-  const spot=(n,seed)=>Array.from({length:n},(_,k)=>{const y=42+((k+.5)/n)*166+((seed*13)%11-5),f=(((k*0.618+seed*0.377)%1)*2-1)*.86;return[f*treeHalf(y),-y]});
-  const idx=DECOR.findIndex(d=>d.id===id);
-  const at=(n,art)=>spot(n,idx).map(([x,y],k)=>`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${art(k)}</g>`).join('');
+function decorFlat(id,spots){
+  const at=(n,art)=>((spots||treeSpots([id]))[id]||[]).map(([y,f])=>[Math.sin(f*1.2)*treeHalf(y),-y]).map(([x,y],k)=>`<g transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">${art(k)}</g>`).join('');
   const dots=(cols,r,phase,star_)=>Array.from({length:44},(_,k)=>{const t=k/43,y=38+t*174,x=Math.sin(t*34+phase)*treeHalf(y)*.92;return star_?star(+x.toFixed(1),-y,r,cols[k%cols.length]):`<circle cx="${x.toFixed(1)}" cy="${(-y).toFixed(1)}" r="${r}" fill="${cols[k%cols.length]}"/>`}).join('');
   const swag=(c,y0)=>[y0,y0+52,y0+104].map(y=>{const w=treeHalf(y)*.95;return`<path d="M${-w} ${-y-8}Q0 ${-y+16} ${w} ${-y-8}" stroke="${c}" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-dasharray="5 1.6"/>`}).join('');
   switch(id){
@@ -4702,7 +4728,10 @@ function treeSvg(hung){
   s+=`<path d="M-14-20H14L11 0H-11Z" fill="#B71F34"/><rect x="-14" y="-22" width="28" height="4" rx="1.6" fill="#E3B94F"/><rect x="-5" y="-38" width="10" height="18" fill="#6B3E1E"/>`;
   s+=TIERS.map(([r,h,c],i)=>{const b=-(c-h/2),t=-(c+h/2),n=7;let d=`M0 ${t}L${r} ${b}`;for(let k=n-1;k>=-n;k--){const x=r*k/n;d+=`Q${(x+r/n/2).toFixed(1)} ${b+9} ${x.toFixed(1)} ${b}`}
     return`<path d="${d}Z" fill="${i%2?'#1F7A46':'#18683A'}" stroke="#0F4A28" stroke-width=".8"/>`}).join('');
-  DECOR.forEach(d=>{if(d.id!=='tr_skirt'&&hung.includes(d.id))s+=decorFlat(d.id)});
+  const spots=treeSpots(hung);
+  DECOR.forEach(d=>{if(d.id!=='tr_skirt'&&hung.includes(d.id))s+=decorFlat(d.id,spots)});
+  /* every tree has a star; the Gold star topper she can win is bigger and golden */
+  if(!hung.includes('tr_star'))s+=star(0,-232,11,'#DCE6F5')+star(0,-232,5,'#FFFFFF');
   return s;
 }
 const treeShown=()=>xmas()||presWaiting().some(presReady)||!!(S.reveal&&S.reveal.length)||!!S.revealExtra;
@@ -4959,7 +4988,7 @@ function n64Light(x,W,H,room){
   const tmp=document.createElement('canvas');tmp.width=W;tmp.height=H;const t=tmp.getContext('2d');t.drawImage(x.canvas,0,0);
   const blur=(px,br,al,mode)=>{x.save();x.globalCompositeOperation=mode||'screen';x.globalAlpha=al;x.filter='blur('+px+'px) brightness('+br+') saturate(1.2)';x.drawImage(tmp,0,0);x.restore()};
   if(room){
-    const px=v=>(v+roomLX())/(480+roomLX())*W,py=v=>v/330*H;
+    const px=v=>(v+roomLX())/(roomRX()+roomLX())*W,py=v=>v/330*H;
     /* color grade */
     x.save();x.globalCompositeOperation='copy';x.filter='saturate(1.14) contrast(1.07) brightness(1.02)';x.drawImage(tmp,0,0);x.restore();
     /* soft shadow in the corners and along the floor */
@@ -5025,7 +5054,7 @@ function n64Place(svg,low){
   cv.getContext('2d').drawImage(low,0,0);
 }
 let L3=null,L3p=null;
-function lab3d(){return L3p||(L3p=import('./room3d.js?v=w4').then(m=>{L3=m.webglOk?m:false;if(L3)setTimeout(()=>{n64Pass();room3dPass()},0);return L3}).catch(e=>{console.warn('3D unavailable',e);L3=false;return false}))}
+function lab3d(){return L3p||(L3p=import('./room3d.js?v=w5').then(m=>{L3=m.webglOk?m:false;if(L3)setTimeout(()=>{n64Pass();room3dPass()},0);return L3}).catch(e=>{console.warn('3D unavailable',e);L3=false;return false}))}
 function room3dPass(){
   const box=document.querySelector('.roombox');
   if(!box){if(L3)L3.unmountRoom();return}

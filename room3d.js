@@ -34,10 +34,11 @@ const M={
    up (a lens shift, like an architect's camera), so vertical lines stay vertical. */
 const FOV=28,CAMZ=6.62,HC=1.15,WALLH=2.06;
 /* LX: how far the room reaches to the left of the bed wall's zero; FW: the whole width, in flat-room units */
-let LX=124,FW=604,XC=1.78,ASP=604/330;
+const RX=540;
+let LX=184,FW=724,XC=1.78,ASP=724/330;
 const TAN=Math.tan(FOV*Math.PI/360),P11=1/TAN,SHIFT=1-(WALLH-HC)/(CAMZ*TAN);
 let P00=P11/ASP;
-function setFrame(lx){if(lx===LX)return false;LX=lx;FW=480+lx;XC=(480-lx)/200;ASP=FW/330;P00=P11/ASP;return true}
+function setFrame(lx){if(lx===LX)return false;LX=lx;FW=RX+lx;XC=(RX-lx)/200;ASP=FW/330;P00=P11/ASP;return true}
 const sx=x=>((x+LX)/FW)*2-1,sy=y=>1-(y/330)*2;
 const planePt=(x,y,z)=>{const d=CAMZ-z;return new THREE.Vector3(XC+sx(x)*d/P00,HC+(sy(y)-SHIFT)*d/P11,z)};
 const floorZ=y=>CAMZ+HC*P11/(sy(y)-SHIFT);
@@ -419,7 +420,7 @@ function wallShadow(canvas,z,op){
   const b=document.createElement('canvas');b.width=FWn;b.height=330;const h=b.getContext('2d');
   try{h.filter='blur(2.5px)'}catch(e){}
   h.drawImage(s,0,0,FWn,330);
-  const bl=planePt(-LX,330,z),tr=planePt(480,0,z),m=new THREE.Mesh(new THREE.PlaneGeometry(tr.x-bl.x,tr.y-bl.y),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(b),transparent:true,opacity:op||.4,depthWrite:false}));
+  const bl=planePt(-LX,330,z),tr=planePt(RX,0,z),m=new THREE.Mesh(new THREE.PlaneGeometry(tr.x-bl.x,tr.y-bl.y),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(b),transparent:true,opacity:op||.4,depthWrite:false}));
   m.position.set((bl.x+tr.x)/2+.022,(bl.y+tr.y)/2-.03,z);m.renderOrder=1;return m;
 }
 
@@ -532,7 +533,7 @@ function snowman(){
 /* the free trim: pine garland with bows and baubles along the top of the wall, and hanging snowflakes */
 function christmasTrim(built,pick){
   const zw=.06,r=rand(23),add=(m,hit)=>{if(hit!==false){m.userData.area='walls';pick.push(m)}built.add(m);return m};
-  const SW=LX>124?6:5,WD=(490+LX+6)/SW,X0=-(LX+6);
+  const SW=6,WD=(RX+LX+16)/SW,X0=-(LX+6);
   const sag=(k,t)=>[X0+k*WD+t*WD,1+42*t*(1-t)];
   const N=SW*46,needles=new THREE.InstancedMesh(new THREE.ConeGeometry(.006,.075,5),new THREE.MeshStandardMaterial({color:col('#ffffff'),roughness:.8}),N*9);
   const mx=new THREE.Matrix4(),q=new THREE.Quaternion(),e=new THREE.Euler(),one=new THREE.Vector3(1,1,1),greens=['#14562F','#1F7A46','#2F9255'];
@@ -577,7 +578,7 @@ function christmasTrim(built,pick){
   });
 }
 /* the full-size tree. decor: ids of what she has hung (see DECOR in index.html); boxes: wrapped presents around it */
-function bigTree(decor,boxes){
+function bigTree(decor,boxes,spots){
   const g=new THREE.Group(),r=rand(31),has=id=>decor.includes(id);
   const TIERS=[[58,52,60],[52,50,86],[45,48,112],[38,46,138],[31,42,164],[23,38,188],[15,34,210]];
   const radAt=y=>Math.max(0,...TIERS.map(([a,h,c])=>y<c-h/2||y>c+h/2?0:a*(c+h/2-y)/h));
@@ -607,11 +608,10 @@ function bigTree(decor,boxes){
     }
     im.instanceMatrix.needsUpdate=true;add(im);
   }
-  /* n places on the front half of the tree for one kind of ornament */
-  const order=['lt_warm','lt_rain','lt_star','or_cane','or_abc','or_bauble','or_farol','or_heart','or_poinsettia','or_globe','or_orange','or_snow','or_soccer','or_football','tr_garland','tr_tinsel','tr_skirt','tr_bows','tr_star'];
-  const hang=(id,n,make,off)=>{if(!has(id))return;const s=order.indexOf(id);
-    for(let k=0;k<n;k++){const y=42+((k+.5)/n)*166+((s*13)%11-5),f=(((k*.618+s*.377)%1)*2-1),a=f*1.25,q=radAt(y)+(off==null?3.2:off);
-      const o=make(k);o.position.set(Math.sin(a)*q,y,Math.cos(a)*q);o.rotation.y=a;g.add(o)}};
+  /* hang one kind of ornament at its places (worked out in index.html, treeSpots) */
+  const hang=(id,n,make,off)=>{if(!has(id))return;
+    ((spots||{})[id]||[]).forEach(([y,f],k)=>{const a=f*1.2,q=radAt(y)+(off==null?3.2:off);
+      const o=make(k);o.position.set(Math.sin(a)*q,y,Math.cos(a)*q);o.rotation.y=a;g.add(o)})};
   const group=(...ms)=>{const o=new THREE.Group();ms.forEach(m=>o.add(m));return o};
   const M3=(geo,mat,x,y,z)=>{const m=new THREE.Mesh(geo,mat);m.position.set(x||0,y||0,z||0);return m};
   const cap=()=>M3(new THREE.CylinderGeometry(1.3,1.3,2,10),M.gold(),0,5.4,0);
@@ -647,6 +647,9 @@ function bigTree(decor,boxes){
   if(has('tr_star')){
     const s=mesh(new THREE.ExtrudeGeometry(starShape(15,6.4),{depth:3,bevelEnabled:true,bevelThickness:1.2,bevelSize:1,bevelSegments:2}),glow('#FFC933',1.5),0,238,-1.5);s.rotation.z=Math.PI;
     const l=new THREE.PointLight(col('#FFD98A'),.35,1.1,2);l.position.set(0,232,24);g.add(l);
+  }
+  else{ /* the everyday star */
+    const s=mesh(new THREE.ExtrudeGeometry(starShape(11,4.7),{depth:2.2,bevelEnabled:true,bevelThickness:.9,bevelSize:.7,bevelSegments:2}),glow('#E8EEF8',.7),0,235,-1.1);s.rotation.z=Math.PI;
   }
   if(decor.some(d=>d.startsWith('lt_'))){const l=new THREE.PointLight(col('#FFD98A'),.45,1.6,2);l.position.set(0,110,70);g.add(l)}
   /* presents */
@@ -717,7 +720,7 @@ function placeFloor(model,x,yb,area){
 /* fairy lights strung across the whole wall */
 function fairyLights(built){
     const zw=.045,cols=['#FFD24D','#FF7BAF','#8FA6F0','#7CCB8A'],pts=[],bulbs=[];
-    const SW=LX>124?6:5,WD=(490+LX+6)/SW,X0=-(LX+6);
+    const SW=6,WD=(RX+LX+16)/SW,X0=-(LX+6);
     for(let k=0;k<SW;k++){
       for(let i=0;i<=24;i++){const t=i/24,x=X0+k*WD+t*WD;pts.push(planePt(x,10+60*t*(1-t),zw))}
       for(let i=0;i<5;i++){const t=(i+.5)/5;bulbs.push([X0+k*WD+t*WD,10+60*t*(1-t)])}
@@ -852,7 +855,7 @@ async function buildItem(item,sc,n){
     const W=new THREE.Group();g.scale.setScalar(1.1);W.add(g);W.userData=g.userData;rec.obj=W;rec.legs=g.userData.legs||[];return rec;
   }
   if(item.model){
-    const g=new THREE.Group(),m=item.model==='tree'?bigTree(item.tree.decor,item.tree.boxes):FLOOR3D[item.model]&&FLOOR3D[item.model]({accent:sc.meta.accent});
+    const g=new THREE.Group(),m=item.model==='tree'?bigTree(item.tree.decor,item.tree.boxes,item.tree.spots):FLOOR3D[item.model]&&FLOOR3D[item.model]({accent:sc.meta.accent});
     if(!m)return null;
     m.traverse(q=>{if(q.isMesh||q.isInstancedMesh){q.castShadow=true;q.receiveShadow=true}});g.add(m);
     const w=item.model==='tree'?150:Math.max(24,item.box[2]-item.box[0]),sh=softShadow(0,0,0,w*1.15,Math.max(20,w*.7),.85);sh.position.y=.7;g.add(sh);rec.shadow=sh;rec.obj=g;rec.item.kind=item.kind==='tree'?'floor':item.kind;return rec;

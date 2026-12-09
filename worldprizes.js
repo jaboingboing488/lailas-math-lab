@@ -12,6 +12,7 @@ function worldPrizes(){
   const S5=(x,y,r,f)=>star(x,y,r,f),dk=darken,lt=lighten;
   const books=(x,y,w,n)=>Array.from({length:n},(_,i)=>R(x+i*w,y-16-(i*7)%6,w-1,16+(i*7)%6,['#B8283A','#2B4590','#2E8A4F','#E3B94F','#8E5CFF','#E5671B'][(i+(y&3))%6],1)).join('');
   const eyes=(x,y,d,r)=>C(x-d,y,r+1.2,'#fff')+C(x+d,y,r+1.2,'#fff')+C(x-d,y,r,'#2A1630')+C(x+d,y,r,'#2A1630');
+  const big=([art,w,h],s)=>[`<g transform="scale(${s})">${art}</g>`,Math.round(w*s),Math.round(h*s)];
   /* ---- shapes used by several rooms ---- */
   const G={
     sofa:c=>[R(-48,-46,96,30,c,10,dk(c,.3))+R(-52,-28,16,24,lt(c,.1),7,dk(c,.3))+R(36,-28,16,24,lt(c,.1),7,dk(c,.3))+R(-38,-24,76,16,lt(c,.22),5,dk(c,.25))+P('M0-23V-9',null,dk(c,.25))+R(-44,-6,8,6,'#5A3A1E',2)+R(36,-6,8,6,'#5A3A1E',2),104,48],
@@ -46,9 +47,9 @@ function worldPrizes(){
   /* each room: its first pieces, then twelve prizes spread out until the next room */
   const ROOMSET={
     grad:{start:[['hearth','Fireplace','furn',[R(-52,-78,104,78,'#9A5B45',4,'#5A2E1E')+[-66,-52,-38,-24,-10].map((y,i)=>P(`M-52 ${y}H52M${-30+(i%2)*14} ${y}V${y+14}M${22+(i%2)*14} ${y}V${y+14}`,null,'#7A4030')).join('')+P('M-28 0V-34Q0-60 28-34V0Z','#1A0E12')+P('M-16-2Q-18-22-4-30Q-6-18 2-16Q4-30 12-34Q8-20 18-14Q18-4 12-2Z','#FF8A1F')+P('M-8-2Q-8-14 0-20Q0-10 8-12Q10-4 6-2Z','#FFD24D')+R(-58,-86,116,10,'#6B3E1E',3,'#3E2210'),118,88],{surf:{dy:-86,hw:52},at:[212,250]}],
-        ['armchair','Red armchair','floor',G.chair('#9E2438'),{seat:1,surf:null,at:[352,282]}]],
+        ['armchair','Red armchair','floor',big(G.chair('#9E2438'),1.6),{seat:1,surf:null,at:[352,282]}]],
       prizes:[['banner','House banner','wall',G.banner('#9E2438',ic.crest)],['owl','Snowy post owl','top',G.owl('#E7ECF5')],['chesstable','Wizard chess table','furn',G.table('#6B3E1E',[0,1,2,3].map(i=>R(-18+i*9,-40,9,4,i%2?'#fff':'#222')).join('')+C(-13,-45,4,'#fff','#999')+C(9,-45,4,'#222')),{surf:{dy:-36,hw:40}}],
-        ['sofa','Velvet sofa','floor',G.sofa('#6E2A5E'),{seat:1}],['portrait','Talking portrait','wall',G.frame('#3A2A48',E(0,-12,13,10,'#6B4FB5')+C(0,-27,9,'#E8B48C')+eyes(0,-28,3.4,1.2)+P('M-10-30Q0-46 10-30Q0-36-10-30Z','#C9CFDC'))],['bookcase','Spell book case','furn',G.shelfunit('#6B3E1E'),{surf:{dy:-92,hw:30}}],
+        ['sofa','Velvet sofa','floor',big(G.sofa('#6E2A5E'),1.7),{seat:1}],['portrait','Talking portrait','wall',G.frame('#3A2A48',E(0,-12,13,10,'#6B4FB5')+C(0,-27,9,'#E8B48C')+eyes(0,-28,3.4,1.2)+P('M-10-30Q0-46 10-30Q0-36-10-30Z','#C9CFDC'))],['bookcase','Spell book case','furn',G.shelfunit('#6B3E1E'),{surf:{dy:-92,hw:30}}],
         ['cauldron','Bubbling cauldron','floor',[E(0,-3,22,4,'#000')+P('M-24-30Q-28-2 0-2Q28-2 24-30Z','#2E2A3A')+E(0,-30,26,7,'#4A4460')+E(0,-30,20,4.6,'#58D68D')+C(-9,-38,4,'#7FF0A8')+C(5,-45,3,'#7FF0A8')+C(10,-36,2.4,'#7FF0A8'),54,50]],['candles','Floating candles','wall',[G.candles('#FFF4DC'),44,38]],['rug','Crest rug','rug',G.rug('#8E1F33','#E3B94F',S5(0,0,40,'#fff'))],
         ['clock','Grandfather clock','floor',G.clockbig('#5A3A22')],['trunk','School trunk','floor',G.chest('#3E5A8A')],['trophy','House cup','top',G.cup('#E3B94F')]]},
     sweet:{start:[['counter','Candy counter','furn',G.counter('#FF9AC2','#fff'),{surf:{dy:-54,hw:52},at:[212,262]}],['stool','Twirly stool','floor',G.stool('#E5409B'),{seat:1,at:[330,292]}]],

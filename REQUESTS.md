@@ -24,3 +24,4 @@ Status: **Live** = released and checked in a test browser with the database bloc
 | 2026-11-29 | Family sign-in with locked rules | Done; rules published by the owner |
 | 2026-11-29 | Nightly backup and daily health check; data jobs run their own scripts | Released |
 | 2026-12-02 | Spelling words for the December 3 test | Live |
+| 2026-12-08 | Moved things stay in sight; tree always has a star; ornaments spread; bigger sofa and armchair; wider room; map names on two lines | Live |

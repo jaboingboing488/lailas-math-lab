@@ -10,6 +10,7 @@ No names, accounts or security details here: those go in the owner's private rec
 | 2026-12-07 | Add the test date for the "New list: December 7" spelling list | Owner has not given it yet. Until then the calendar shows no test marker |
 | 2026-12-07 | Confirm on her own devices that presents no longer appear and then disappear | Fixed in 8ab80ac, only checked with test copies |
 | 2026-12-07 | Make sure practice done on a device that was not signed in has uploaded | Check the nightly backup against what she did; do not clear that device's browser data first |
+| 2026-12-08 | Ask her to check: moved things stay in sight, the tree has its star, the bigger sofa and armchair, the wider room | Only checked with test copies |
 | 2026-12-26 | Check that Owl Post starts and the tree and presents come down on January 1 | Planned, built |
 
 ## Coming up
@@ -27,4 +28,5 @@ No names, accounts or security details here: those go in the owner's private rec
 
 | Done | Update |
 |---|---|
+| 2026-12-08 | Moved things no longer hide behind furniture; tree star; ornaments spread out; bigger sofa and armchair; wider room; map names no longer overlap; scarf, height and hands | |
 | 2026-12-07 | Spelling list for the new words; presents no longer vanish; weekly e-mail always covers the finished week |

@@ -79,9 +79,11 @@ s = snap('r:dmid:books', 60, 10); ok(s.on !== '' || s.y >= 214, 'books let go hi
 s = snap('r:dmid:books', 200, 300); ok(s.on === '' && s.y === 300, 'books can go on the floor');
 s = snap('r:dmid:books', 202, 120); ok(s.on === 'sill', 'books can go on the windowsill');
 s = snap('f:dresser', 200, 20); ok(s.y >= 216, 'furniture stays on the floor');
-s = snap('f:dresser', 999, 999); ok(s.x <= 480 && s.y <= 318, 'nothing can be dragged out of the room');
+s = snap('f:dresser', 999, 999); ok(s.x <= 540 && s.y <= 318, 'nothing can be dragged out of the room');
 s = snap('r:poster:galaxy', 100, 320); ok(s.y <= 196 && s.on === '', 'posters stay on the wall');
 s = snap('r:floorx:ball', 100, 20); ok(s.y >= 214, 'floor things stay on the floor');
+s = snap('r:floorx:ball', 212, 240); ok(s.y > 258, 'a thing dropped behind the bed comes out in front of it: ' + JSON.stringify(s));
+ok(J(D, `return Object.values(treeSpots(Object.keys(TREE_HANG))).flat().filter(([y])=>y>160).length`) < 20, 'few ornaments hang in the narrow top of the tree');
 s = snap('me', 212, 200); ok(s.on === 'f:bed', 'drop on the bed: lies down');
 s = snap('me', 60, 300); ok(s.on === '' && s.y === 300, 'drop on the floor: stands');
 D.ev(`savePut({'r:floorx:beanbag':'bed|429|286|'})`);

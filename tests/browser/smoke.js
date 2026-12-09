@@ -13,7 +13,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fail++ 
   ok(await B.ev('!!document.querySelector(".roombox.is3d")'), 'the bedroom draws in 3D');
   await B.shot(path.join(out, 'bed.png'));
   await B.ev('S.arrange=true;render()'); await B.sleep(4000);
-  const pt = async (x, y) => JSON.parse(await B.ev(`(()=>{const e=document.querySelector('.roombox');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return JSON.stringify([r.left+(${x}+124)/604*r.width,r.top+${y}/330*r.height])})()`));
+  const pt = async (x, y) => JSON.parse(await B.ev(`(()=>{const e=document.querySelector('.roombox');e.scrollIntoView({block:'center'});const r=e.getBoundingClientRect();return JSON.stringify([r.left+(${x}+184)/724*r.width,r.top+${y}/330*r.height])})()`));
   const a = await pt(20, 200), z = await pt(60, 262);
   await B.mouse('mouseMoved', a[0], a[1]); await B.mouse('mousePressed', a[0], a[1]);
   for (let i = 1; i <= 6; i++) { await B.mouse('mouseMoved', a[0] + (z[0] - a[0]) * i / 6, a[1] + (z[1] - a[1]) * i / 6); await B.sleep(60) }

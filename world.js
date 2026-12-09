@@ -2,9 +2,9 @@
    Every thing in a room is its own object: a place (x, y = where its bottom middle sits, in room units), the room it is in,
    and what it rests on. Nothing is saved until she moves something: the starting places are worked out from the room she
    already had (avatar.room), and her changes are kept in avatar.put (places) and avatar.look (colors per room).
-   Room units: x from -124 to 480, y from 0 (ceiling) to 330 (front of the floor). The wall meets the floor at 206. */
+   Room units: x from -184 to 540, y from 0 (ceiling) to 330 (front of the floor). The wall meets the floor at 206. */
 'use strict';
-const WX0=-124,WW=604;
+const WX0=-184,WW=724,WX1=WX0+WW;
 const ROOMS=[
   {id:'bed',name:'Bedroom',at:0,win:1},
   {id:'nook',name:'Reading Nook',at:0},
@@ -198,6 +198,12 @@ function roomItems(room){
   const by=Object.fromEntries(here.map(o=>[o.id,o]));
   /* anything resting on something that has left the room stays where it is, on its own */
   here.forEach(o=>{if(o.on&&o.on!=='sill'&&!by[o.on])o.on=''});
+  /* shown, not saved: the tree keeps its star on screen, and anything saved behind furniture comes into view */
+  here.forEach(o=>{if(o.key==='f:tree'&&o.y<TREE_MINY)o.y=TREE_MINY});
+  here.slice().sort((a,b)=>b.y-a.y).forEach(o=>{
+    const p=inView(o,o,here),dx=p.x-o.x,dy=p.y-o.y;if(!dx&&!dy)return;
+    o.x=p.x;o.y=p.y;here.forEach(q=>{if(q.on===o.id){q.x+=dx;q.y+=dy}});
+  });
   return here;
 }
 function savePut(changes){
@@ -255,14 +261,46 @@ function toggleLights(){
 
 /* ---------- moving: everything lands on a real surface ---------- */
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+/* the tree is 253 tall: any further back and the top, with its star, is cut off by the ceiling */
+const TREE_MINY=264;
+/* Nothing may end up hidden: something that would be mostly covered by a big piece standing in front of it
+   comes out in front of that piece (things on the floor) or beside or above it (things on the wall). */
+const SOLID={'f:bed':[-96,-100,96,0],'f:tree':[-34,-170,34,0]};
+function coveredBy(o,b,x,y,s){
+  const k=itemInfo(s.key).kind;
+  if(s.id===o.id||s.on||(k!=='furn'&&k!=='floor'&&k!=='tree'))return null;
+  const c=SOLID[s.key]||itemArtBox(s);if(c[2]-c[0]<50)return null;
+  const w=Math.min(x+b[2],s.x+c[2])-Math.max(x+b[0],s.x+c[0]),h=Math.min(y+b[3],s.y+c[3])-Math.max(y+b[1],s.y+c[1]);
+  return w>0&&h>0&&w*h>.6*(b[2]-b[0])*(b[3]-b[1])?c:null;
+}
+function inView(o,pos,others){
+  const k=itemInfo(o.key).kind,hung=k==='wall'||k==='shelf';
+  if(pos.on||k==='rug'||k==='me'||k==='tree')return pos;
+  const b=itemArtBox(o);let x=pos.x,y=pos.y;
+  for(let n=0;n<4;n++){
+    let s=null,c=null;
+    for(const q of others){if(!hung&&q.y<=y)continue;c=coveredBy(o,b,x,y,q);if(c){s=q;break}}
+    if(!s)break;
+    if(!hung&&s.y+6<=324){y=s.y+6;continue}
+    const left=s.x+c[0]-b[2]-2,right=s.x+c[2]-b[0]+2,up=s.y+c[1]-b[3]-2;
+    const ways=[];
+    if(left+b[0]>=WX0)ways.push([Math.abs(x-left),left,y]);
+    if(right+b[2]<=WX1)ways.push([Math.abs(right-x),right,y]);
+    if(hung&&up+b[1]>=8)ways.push([Math.abs(y-up),x,up]);
+    if(!ways.length)break;
+    ways.sort((p,q)=>p[0]-q[0]);x=ways[0][1];y=ways[0][2];
+  }
+  return{x,y,on:pos.on};
+}
 /* where `o` would come to rest if let go at (x, y). others: the rest of the room */
-function snapSpot(room,o,x,y,others){
-  const it=itemInfo(o.key),art=o.box||it.box||[-18,-30,18,0],left=WX0-art[0]+2,right=480-art[2]-2;
+function snapSpot(room,o,x,y,others){return inView(o,restSpot(room,o,x,y,others),others)}
+function restSpot(room,o,x,y,others){
+  const it=itemInfo(o.key),art=o.box||it.box||[-18,-30,18,0],left=WX0-art[0]+2,right=WX1-art[2]-2;
   const cx=clamp(x,Math.min(left,right),Math.max(left,right));
   if(it.kind==='wall'||it.kind==='shelf')return{x:cx,y:clamp(y,Math.min(196,8-art[1]),196),on:''};
-  if(it.kind==='rug')return{x:clamp(x,-20,376),y:clamp(y,232,308),on:''};
+  if(it.kind==='rug')return{x:clamp(x,-80,436),y:clamp(y,232,308),on:''};
   if(it.kind==='furn')return{x:cx,y:clamp(y,it.at?it.at[1]:222,318),on:''};
-  if(it.kind==='tree')return{x:clamp(x,-64,420),y:clamp(y,236,290),on:''};
+  if(it.kind==='tree')return{x:clamp(x,-124,480),y:clamp(y,TREE_MINY,290),on:''};
   if(it.kind==='floor')return{x:cx,y:clamp(y,214,324),on:''};
   const rests=[];
   others.forEach(s=>{if(s.id===o.id)return;const sf=surfOf(s.key);if(sf&&it.kind!=='me')rests.push({on:s.id,x:s.x,y:s.y+sf.dy,hw:sf.hw})});
@@ -321,12 +359,12 @@ function meArt(o,by){
 const itemShadow=(it,b)=>it.kind==='floor'||it.kind==='furn'||it.kind==='tree'||it.kind==='me'?`<ellipse cx="0" cy="0" rx="${((b[2]-b[0])*.52).toFixed(1)}" ry="${Math.min(8,(b[2]-b[0])*.07).toFixed(1)}" fill="#000" opacity=".17"/>`:'';
 function roomBack(room,P){
   const wall=P.wall;let g=`<rect x="${WX0}" width="${WW}" height="214" fill="${wall}"/>`;
-  for(let x=WX0;x<480;x+=24)g+=`<rect x="${x}" width="12" height="206" fill="#fff" opacity=".05"/>`;
+  for(let x=WX0;x<WX1;x+=24)g+=`<rect x="${x}" width="12" height="206" fill="#fff" opacity=".05"/>`;
   g+=`<rect x="${WX0}" width="${WW}" height="214" fill="url(#wl)"/><rect x="${WX0}" width="${WW}" height="8" fill="#fff" opacity=".55"/><rect x="${WX0}" y="8" width="${WW}" height="2" fill="#000" opacity=".06"/><rect x="${WX0}" y="206" width="${WW}" height="124" fill="url(#flx)"/>`;
   const FY=[206,222,240,261,286,300,316,330];
   for(let i=0;i<7;i++){
-    g+=`<path d="M${WX0} ${FY[i+1]}H480" stroke="#8E6A45" stroke-width="1.1" opacity=".5"/>`;
-    for(let x=(i%2)*60-180;x<480;x+=120)if(x>WX0)g+=`<path d="M${x} ${FY[i]}V${FY[i+1]}" stroke="#8E6A45" stroke-width="1" opacity=".4"/>`;
+    g+=`<path d="M${WX0} ${FY[i+1]}H${WX1}" stroke="#8E6A45" stroke-width="1.1" opacity=".5"/>`;
+    for(let x=(i%2)*60-240;x<WX1;x+=120)if(x>WX0)g+=`<path d="M${x} ${FY[i]}V${FY[i+1]}" stroke="#8E6A45" stroke-width="1" opacity=".4"/>`;
   }
   return g+`<rect x="${WX0}" y="199" width="${WW}" height="8" fill="#fff" opacity=".92"/><rect x="${WX0}" y="206" width="${WW}" height="3" fill="#000" opacity=".14"/>`;
 }
@@ -361,7 +399,7 @@ function scene3d(room){
     n.box=itemArtBox(o);
     if(it.g==='floorx'&&MODEL3D.includes(it.o.id))n.model=it.o.id;
     else if(it.g==='laundry')n.model='bin:'+it.o.id;
-    else if(it.kind==='tree'){n.model='tree';n.tree={decor:treeHung(),boxes:presBoxes()}}
+    else if(it.kind==='tree'){n.model='tree';n.tree={decor:treeHung(),boxes:presBoxes(),spots:treeSpots(treeHung())}}
     else if(!['f:bed','f:dresser','f:desk','f:shelfA','f:shelfB'].includes(o.key)&&it.kind!=='me'){const a=itemArt(o.key,R,P);n.art=a.art;if(a.rug)n.rug=1;n.box=a.box}
     return n;
   });
