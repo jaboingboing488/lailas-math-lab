@@ -222,6 +222,10 @@ function freshSpot(room,it,here){
     return{x:60+(k*47)%360,y:296};
   }
   if(it.kind==='me')return{x:300,y:296};
+  if(it.kind==='tree'){
+    const s=[[-54,262],[-100,270],[500,270],[240,276]].find(([x,y])=>!here.some(o=>['floor','furn','tree'].includes(itemInfo(o.key).kind)&&Math.abs(o.x-x)<70&&Math.abs(o.y-y)<30));
+    return{x:(s||[-54,262])[0],y:(s||[-54,262])[1]};
+  }
   const spots=[[120,284],[300,300],[40,296],[430,296],[200,312],[-60,290],[370,262],[90,240]];
   const s=spots.find(([x,y])=>!here.some(o=>['floor','furn','me','tree'].includes(itemInfo(o.key).kind)&&Math.abs(o.x-x)<50&&Math.abs(o.y-y)<26))||spots[k%spots.length];
   return{x:s[0],y:it.kind==='furn'?Math.max(250,s[1]-30):s[1]};
@@ -237,6 +241,7 @@ function bringHere(key){
   let id=key,n=1;
   const moved=ONLY_ONE.includes(key)&&all.find(o=>o.key===key);
   if(moved)id=moved.id;
+  else if(ONLY_ONE.includes(key))id=key; /* put away earlier: it comes back under its own name */
   else{ /* the room is part of a copy's name, so two computers adding to different rooms never share one */
     id=key+'~'+room;while(all.some(o=>o.id===id))id=key+'~'+room+'_'+(++n)}
   S.sel=id;savePut({[id]:pack(Object.assign({room},spot))});render();
@@ -410,7 +415,7 @@ function scene3d(room){
 
 /* ---------- the My Room screen ---------- */
 const CATS=[['furn','Furniture'],['floor','Floor'],['rug','Rugs'],['wall','Wall'],['top','Tabletop'],['style','Colors'],['closet','Closet'],['prizes','Prize book']];
-const catOf=it=>it.kind==='shelf'?'furn':it.surf||it.seat?'furn':it.kind==='me'?'closet':it.kind;
+const catOf=it=>it.kind==='shelf'||it.kind==='tree'?'furn':it.surf||it.seat?'furn':it.kind==='me'?'closet':it.kind;
 function thumbSvg(a){const b=a.box,w=b[2]-b[0],h=b[3]-b[1],p=Math.max(w,h)*.06;return`<svg viewBox="${b[0]-p} ${b[1]-p} ${w+2*p} ${h+2*p}" aria-hidden="true">${a.rug?`<g transform="scale(1.2 .27)">${a.art}</g>`:a.art}</svg>`}
 function itemLock(it,env){return it.world?(it.room?`${roomBy(it.room).name} prize: at ${it.at} stars`:`Journey prize: at ${it.at} stars`):lockText(it.o,env)}
 /* may a not-yet-won thing be listed at all? surprises stay surprises */
@@ -425,12 +430,13 @@ function listable(it,env){
 function drawerPanel(cat,room){
   const env=prizeEnv(),R=styleR(room),P=partsFor(R),all=placed();
   const where={};all.forEach(o=>(where[o.key]=where[o.key]||[]).push(o.room));
-  const list=[...catalog().values()].filter(it=>it.kind!=='tree'&&it.key!=='me'&&catOf(it)===cat&&(where[it.key]||(itemOwned(it,env)||listable(it,env))));
+  /* the tree is in the drawer too (December only), so a tree put away can always be put back */
+  const list=[...catalog().values()].filter(it=>(it.kind!=='tree'||xmas())&&it.key!=='me'&&catOf(it)===cat&&(where[it.key]||(itemOwned(it,env)||listable(it,env))));
   const rank=it=>where[it.key]&&where[it.key].includes(room)?0:itemOwned(it,env)||where[it.key]?1:2;
   list.sort((a,b)=>rank(a)-rank(b));
   const btn=it=>{
     const own=itemOwned(it,env)||!!where[it.key],here=where[it.key]&&where[it.key].includes(room);
-    const why=!own?itemLock(it,env):here?'In this room. Tap to take it out.':where[it.key]?`Tap to add one here too. ${roomBy(where[it.key][0]).name} keeps its own.`:'In your drawer. Tap to put it here.';
+    const why=!own?itemLock(it,env):here?'In this room. Tap to take it out.':where[it.key]?(ONLY_ONE.includes(it.key)?`It is in ${roomBy(where[it.key][0]).name}. Tap to move it here.`:`Tap to add one here too. ${roomBy(where[it.key][0]).name} keeps its own.`):'In your drawer. Tap to put it here.';
     const a=itemArt(it.key,R,P);
     return`<button class="item ${here?'on':''} ${own?'':'lock'}" ${own?'':'disabled'} data-act="item" data-v="${it.key}"><span class="th">${a?thumbSvg(a):''}</span><span class="tx"><b>${esc(it.name)}</b><small>${esc(why)}</small></span></button>`};
   let extra='';

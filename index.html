@@ -413,7 +413,7 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 </style>
 </head><body>
 <div id="app"></div>
-<script src="world.js?v=w5a"></script>
+<script src="world.js?v=w5b"></script>
 <script src="worldprizes.js?v=w1a"></script>
 <script src="usmap.js?v=m1"></script>
 <script src="owl.js?v=o1"></script>
@@ -4761,7 +4761,9 @@ function treePanel(){
   const c=treeCounts(),won=decorWon(c),on=new Set(treeHung()),win=xmasWin();
   const list=DECOR.filter(d=>win||c[d.m]>=d.n).map(d=>{const un=c[d.m]>=d.n,m=MISSIONS[d.m],h=on.has(d.id);
     return`<button class="item ${h?'on':''} ${un?'':'lock'}" ${un?'':'disabled'} data-act="decor" data-v="${d.id}"><span class="th"><svg viewBox="-16 -16 32 32" aria-hidden="true">${decorIcon(d.id)}</svg></span><span class="tx"><b>${esc(d.name)}</b><small>${un?(h?'On your tree. Tap to take it off.':'Tap to hang it'):`${m[0]}: ${c[d.m]} of ${d.n} ${m[1]}`}</small></span></button>`}).join('');
-  return presentsPanel()+`<section class="card"><div class="row between"><h3>Decorate your tree</h3><span class="pill">${won.length} of ${DECOR.length} won</span></div>
+  const t=placed().find(o=>o.key==='f:tree'),here=t&&t.room===curRoom();
+  const where=`<section class="card"><div class="row between"><h3>Your tree</h3>${here?'<button class="btn quiet" data-act="item" data-v="f:tree">Take it down</button>':`<button class="btn giftbtn" data-act="item" data-v="f:tree">${t?'Move my tree here':'Put my tree up here'}</button>`}</div><p class="mute">${here?'Your tree is in this room.':t?`Your tree is in ${esc(roomBy(t.room).name)}.`:'Your tree is put away. Tap to put it back up.'}</p></section>`;
+  return where+presentsPanel()+`<section class="card"><div class="row between"><h3>Decorate your tree</h3><span class="pill">${won.length} of ${DECOR.length} won</span></div>
     <p class="mute">Each mission wins its own decorations through December 24. The first round of each activity each day counts, even after a star limit. Decorations you win are yours every Christmas.</p>
     <div class="row">${won.length?'<button class="btn" data-act="hangall">Hang everything</button><button class="btn quiet" data-act="hangnone">Take everything down</button>':'<span class="mute">Finish a mission to win your first decoration.</span>'}</div></section>
     <section class="items">${list}</section>`;

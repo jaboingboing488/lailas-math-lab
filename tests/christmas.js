@@ -78,6 +78,22 @@ for (const d of ['2026-11-28', '2026-12-24', '2026-12-25', '2027-01-01', '2027-0
   const season = d < '2027-01-01';
   ok(r[0] === season && r[1] === season && r[2] === season, d + ': tree ' + (season ? 'up' : 'down'));
 }
+/* a tree put away can always be put back: from the drawer, from the My tree tab, and into another room */
+{
+  const T = open(html, many, '2026-12-12');
+  const back = J(T, `S.room='bed';S.view='closet';S.roomArea='furn';const out=[];
+    putAway('f:tree');out.push(placed().some(o=>o.key==='f:tree'));
+    out.push(drawerPanel('furn','bed').includes('data-v="f:tree"'));
+    S.roomArea='tree';out.push(closetView().includes('Put my tree up here'));
+    worldAct('item','f:tree');out.push(roomItems('bed').some(o=>o.key==='f:tree'&&o.y>=TREE_MINY));
+    S.room='nook';out.push(closetView().includes('Move my tree here'));
+    worldAct('item','f:tree');out.push(placed().filter(o=>o.key==='f:tree').map(o=>o.room).join());
+    putAway('f:tree');S.room='bed';worldAct('item','f:tree');out.push(placed().filter(o=>o.key==='f:tree').length);
+    return out`);
+  ok(JSON.stringify(back) === JSON.stringify([false, true, true, true, true, 'nook', 1]), 'the tree comes back after being put away: ' + JSON.stringify(back));
+  const off = open(html, many, '2027-01-10');
+  ok(J(off, `return drawerPanel('furn','bed').includes('data-v="f:tree"')`) === false, 'January: no tree in the drawer');
+}
 const jan = open(html, many, '2027-01-03');
 ok(J(jan, 'return homeView()').includes('presents to open'), 'January: unopened presents can still be opened');
 J(jan, 'openPresents(true);return 1');
