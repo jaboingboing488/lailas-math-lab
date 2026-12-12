@@ -94,6 +94,17 @@ for (const d of ['2026-11-28', '2026-12-24', '2026-12-25', '2027-01-01', '2027-0
   const off = open(html, many, '2027-01-10');
   ok(J(off, `return drawerPanel('furn','bed').includes('data-v="f:tree"')`) === false, 'January: no tree in the drawer');
 }
+/* Word Hunt hides words in all eight directions, backward ones included, and every word can be found */
+{
+  const H = open(html, many, '2026-12-12');
+  const r = J(H, `sp={game:'hunt',items:[]};const dirs=new Set();let lost=0,back=0,runs=60;
+    for(let i=0;i<runs;i++){const h=huntGen(['booth','exhausted','oatmeal','remaining','coach','groan','protein','toilet','couch','highlighter','release','youth']);if(!h){lost++;continue}
+      sp.hunt=h;for(const w of h.words){const c=w.cells,d=[c[1][0]-c[0][0],c[1][1]-c[0][1]];dirs.add(d.join());if(d[0]<0||d[1]<0)back++;
+        if(c.map(([y,x])=>h.g[y][x]).join('')!==w.w)lost++}
+      for(const w of h.words)if(!huntTry(w.cells.slice().reverse()))lost++;if(!h.done)lost++}
+    return[dirs.size,lost,back>runs*3]`);
+  ok(r[0] === 8 && r[1] === 0 && r[2], 'Word Hunt: all 8 directions used, every word findable (forward or backward): ' + JSON.stringify(r));
+}
 const jan = open(html, many, '2027-01-03');
 ok(J(jan, 'return homeView()').includes('presents to open'), 'January: unopened presents can still be opened');
 J(jan, 'openPresents(true);return 1');

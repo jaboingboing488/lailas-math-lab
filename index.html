@@ -2009,7 +2009,7 @@ function startSpell(game,words){
 }
 
 /* word hunt */
-const HUNT_DIRS=[[0,1],[1,0],[1,1]],DIRS8=[[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
+const DIRS8=[[0,1],[1,1],[1,0],[1,-1],[0,-1],[-1,-1],[-1,0],[-1,1]];
 function huntGen(words){
   const base=Math.max(10,...words.map(w=>w.length));
   for(let extra=0;extra<4;extra++){
@@ -2019,14 +2019,16 @@ function huntGen(words){
       for(const w of [...words].sort((a,b)=>b.length-a.length)){
         let done=false;
         for(let t=0;t<400&&!done;t++){
-          const d=pick(HUNT_DIRS),r=ri(0,N-1-d[0]*(w.length-1)),c=ri(0,N-1-d[1]*(w.length-1));
+          const d=pick(DIRS8),L=w.length-1,r=ri(d[0]<0?L:0,d[0]>0?N-1-L:N-1),c=ri(d[1]<0?L:0,d[1]>0?N-1-L:N-1);
           const cells=[...w].map((_,k)=>[r+d[0]*k,c+d[1]*k]);
           if(cells.every(([y,x],k)=>g[y][x]===''||g[y][x]===w[k])){cells.forEach(([y,x],k)=>{g[y][x]=w[k]});placed.push({w,cells,found:false,h:0,color:0});done=true}
         }
         if(!done){ok=false;break}
       }
       if(ok){
-        for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(g[y][x]==='')g[y][x]=String.fromCharCode(97+ri(0,25));
+        /* filler: half the time a letter from the words themselves, so lookalike letters make it a real search */
+        const pool=words.join('');
+        for(let y=0;y<N;y++)for(let x=0;x<N;x++)if(g[y][x]==='')g[y][x]=Math.random()<.5?pool[ri(0,pool.length-1)]:String.fromCharCode(97+ri(0,25));
         placed.sort((a,b)=>words.indexOf(a.w)-words.indexOf(b.w));
         return{N,g,words:placed,cellColor:{},mark:null,hintCell:null,msg:null,done:false,clue:S.huntClues};
       }
@@ -2902,7 +2904,7 @@ function huntView(){
     :`<span class="hw ${x.found?'on':''}">${esc(x.w)}</span>`).join('');
   return`<section class="card huntcard"><div class="row between"><span class="pill">${h.words.length-left} of ${h.words.length} found</span>
     <button class="chip ${h.clue?'on':''}" data-act="hclue" aria-pressed="${h.clue}">Clue mode</button></div>
-  <p class="mute">Drag across a word, or tap its first letter and then its last letter. Words go across, down, or diagonally down. They are never backward.</p>
+  <p class="mute">Drag across a word, or tap its first letter and then its last letter. Words can go in any direction: across, down, up, diagonally, and even backward.</p>
   ${grid}
   <div class="fb ${h.done?'good':'try'}" style="${h.msg?'':'display:none'}" role="status">${esc(h.msg||'')}</div>
   <div class="hwl ${h.clue?'clues':''}">${list}</div>
