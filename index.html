@@ -404,6 +404,7 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 .usmap .st{fill:var(--line);stroke:var(--card);stroke-width:1.4;cursor:pointer}
 .usmap .st.t{fill:var(--warn)}.usmap .st.l{fill:var(--gold)}.usmap .st.m{fill:var(--good)}
 .usmap .st.sel{stroke:#E5409B;stroke-width:4}
+.usmap.quiz text{display:none}.usmap .st.hl{fill:var(--gold)}.usmap .st.bad{fill:var(--warn);pointer-events:none}.usmap .st.ok{fill:var(--good)}
 .usmap text{fill:#14172A;font-weight:800;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:rgba(255,255,255,.75);stroke-width:2.4px}
 .mapzoom .usmap{max-width:250px;margin-inline:auto}
 .mapinfo{display:flex;flex-direction:column;gap:2px;background:var(--card2);border-radius:14px;padding:10px 12px;margin-top:8px;box-shadow:inset 0 0 0 2px #E5409B}
@@ -415,7 +416,7 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 <div id="app"></div>
 <script src="world.js?v=w5b"></script>
 <script src="worldprizes.js?v=w1a"></script>
-<script src="usmap.js?v=m1"></script>
+<script src="usmap.js?v=m2"></script>
 <script src="owl.js?v=o1"></script>
 <script>
 "use strict";
@@ -2311,6 +2312,15 @@ function nqPick(idx){
   if(v===q.ans){st.done=true;st.ok=true;st.h=st.tries>1;st.cheer=pick(nq.sport==='nfl'?FB_CHEERS:CHEERS)}
   else{st.wrong.push(v);if(q.opts.length<=2||st.tries>=2){st.done=true;st.ok=false}}
 }
+/* typed answers and map taps (quiz games that are not multiple choice) */
+function nqSubmit(v){
+  const q=nq.qs[nq.i],st=nq.st[nq.i];if(st.done)return;
+  v=String(v).trim();if(v==='')return;
+  st.tries++;st.given=v;
+  const ok=q.kind==='type'?(gnorm(v)===gnorm(q.ans)||(q.accept||[]).some(a=>gnorm(a)===gnorm(v))):v===q.ans;
+  if(ok){st.done=true;st.ok=true;st.h=st.tries>1||!!st.hinted;st.cheer=pick(CHEERS)}
+  else{st.wrong.push(v);st.hinted=true;if(nq.game==='gtest'||st.tries>=2){st.done=true;st.ok=false}}
+}
 function startDraft(){
   const inf=nflInfo(nflSess());
   const ds=weightedPick(DIVS,d=>1+teamsIn(d).reduce((n,t)=>n+LV_W[inf.level[t.id]||'n'],0),4);
@@ -2551,7 +2561,7 @@ function mathSpeech(q){
   if(q.fmt==='mc')s+='. The choices are '+q.choices.join(', ')+'.';
   return s.replace(/\s+/g,' ').trim();
 }
-const nqSpeech=q=>q.prompt+' The choices are '+q.opts.join(', ')+'.';
+const nqSpeech=q=>q.prompt+(q.opts&&q.opts.length?' The choices are '+q.opts.join(', ')+'.':'');
 let spokeKey='';
 function autoRead(){
   if(!S.settings.autoRead)return;
@@ -2986,14 +2996,26 @@ function nqRunView(){
   const r=nq,q=r.qs[r.i],st=r.st[r.i],N=r.qs.length,last=r.i===N-1;
   const top=`<div class="navbar"><button class="back" data-act="exit">${ICON.chev}Exit</button><span class="mid">${esc(gameName(r.game))}</span><span style="min-width:64px"></span></div>`;
   const goals=r.st.filter(s=>s.ok).length,f=(r.i+(st.done?1:0))/N;
-  const opts=q.opts.map((o,i)=>{let cls='choice';if(st.wrong.includes(o))cls+=' bad';if(st.done&&o===q.ans)cls+=' ok';
+  let opts=q.opts.map((o,i)=>{let cls='choice';if(st.wrong.includes(o))cls+=' bad';if(st.done&&o===q.ans)cls+=' ok';
     return`<button class="${cls}" data-act="nqpick" data-v="${i}" ${st.done||st.wrong.includes(o)?'disabled':''}>${esc(o)}</button>`}).join('');
+  let wrapA='<div class="choices w">',wrapB='</div>',tools='';
+  if(q.kind==='type'){
+    opts=`<input class="ans w" id="nqin" type="text" autocomplete="off" autocapitalize="words" autocorrect="off" spellcheck="false" aria-label="Type your answer" placeholder="Type it here" ${st.done?'disabled':''} value="${esc(st.done?st.given:'')}">`;
+    wrapA='<div class="row">';
+    if(!st.done)tools=`<button class="btn" data-act="nqcheck">Check</button>`+(r.game==='gtest'?'':`<button class="btn quiet" data-act="nqhint">Hint</button>`);
+  }else if(q.kind==='map'){
+    const near=st.hinted&&!st.done?STATES.filter(s=>s.reg===q.reg).map(s=>s.ab):[];
+    opts=usMap(ab=>(st.wrong.includes(ab)?'bad':st.done&&ab===q.ans?'ok':near.includes(ab)?'hl':''),null,null,'Map of the United States. Tap a state.','nqmap');
+    wrapA='<div>';
+    if(!st.done)tools=`<button class="btn quiet" data-act="nqhint">Show the region</button>`;
+  }
+  const hintTxt=q.kind==='type'&&st.hinted&&!st.done&&r.game!=='gtest'?`<div class="fb try">Hint: it starts with <b>${esc(q.ans[0])}</b> and has ${q.ans.replace(/ /g,'').length} letters.</div>`:q.kind==='map'&&st.hinted&&!st.done?'<div class="fb try">Hint: it is one of the glowing states.</div>':'';
   return top+`<section class="card"><div class="row between"><span class="pill">Question ${r.i+1} of ${N}</span><span class="score pill plain">Points <span class="num">${goals}</span></span></div>${raceTrack(r,f)}
-  <p class="qtext word">${esc(q.prompt)}</p><div class="row">${hearBtn('Read it to me','nqhear')}</div><div class="choices w">${opts}</div>
+  <p class="qtext word">${esc(q.prompt)}</p><div class="row">${hearBtn('Read it to me','nqhear')}</div>${wrapA}${opts}${wrapB}${hintTxt}
   ${st.done&&st.ok?`<div class="fb good">${esc(st.cheer)} ${st.h?'Right, on the second try.':'Right!'}</div><p>${esc(q.why)}</p>`:''}
-  ${!st.done&&st.wrong.length?`<div class="fb try">Not that one. Try again.</div>`:''}
+  ${!st.done&&st.wrong.length?`<div class="fb try">${q.kind==='type'?'Not yet. Check the spelling and try once more.':'Not that one. Try again.'}</div>`:''}
   ${st.done&&!st.ok?`<div class="fb try">The answer is <b>${esc(q.ans)}</b>.</div><p>${esc(q.why)}</p>`:''}
-  <div class="row between"><span></span>${st.done?`<button class="btn" data-act="nqnext">${last?'See my results':'Next question'}</button>`:''}</div></section>`;
+  <div class="row between"><div class="row">${tools}</div>${st.done?`<button class="btn" data-act="nqnext">${last?'See my results':'Next question'}</button>`:''}</div></section>`;
 }
 function fdRunView(){
   const r=fd.rounds[fd.i],N=fd.rounds.length,last=fd.i===N-1,col=DIV_COL[r.div.split(' ')[1]];
@@ -3246,8 +3268,13 @@ const FLQ=[
   SQ('mana','f','What gentle sea animal, nicknamed the sea cow, is the Florida state marine mammal?',['Manatee','Walrus','Orca','Penguin'],'Manatee','Manatees visit Florida\'s warm springs and rivers in winter.')
 ];
 const GEO_GAMES={
-  gcap:{name:'Capital Quiz',d:'Which city is the capital of each state?',ic:'cards',lead:1},
+  gtest:{name:'Capitals Test',d:'The test: 10 capitals to write, no hints and one try each.',ic:'trophy',lead:1},
+  gwcap:{name:'Write the Capital',d:'See the state, then type its capital. Spelling counts!',ic:'pencil'},
+  gwstate:{name:'Write the State',d:'See the capital, then type the state it belongs to.',ic:'pencil'},
+  gmap:{name:'Find the State',d:'Tap the right state on the map.',ic:'search'},
+  gcap:{name:'Capital Quiz',d:'Which city is the capital of each state?',ic:'cards'},
   gstate:{name:'Which State?',d:'You get the capital. Name the state.',ic:'puzzle'},
+  grgn:{name:'Which Region?',d:'Pick the part of the country each state is in.',ic:'search'},
   gab:{name:'State Abbreviations',d:'Match each state to its two-letter mail code.',ic:'pencil'},
   gfl:{name:'Florida Facts',d:'Our home state: capital, symbols, places and history.',ic:'check'}
 };
@@ -3307,11 +3334,17 @@ function pickSoc(game,n){
   const pool=c==='all'?SOCQ:SOCQ.filter(q=>q.c===c);
   return weightedPick(pool,q=>rw('s:'+q.id,LV_W[lv['s:'+q.id]||'n']),n).map(q=>({k:'s:'+q.id,c:q.c,prompt:q.q,opts:q.opts.length===4?shuffle(q.opts):q.opts,ans:q.a,why:q.why}));
 }
+const gnorm=s=>String(s).toLowerCase().replace(/\bsaint\b/g,'st').replace(/[^a-z0-9]/g,'');
+const CAP_ALT={MN:['st paul','st. paul']};
 function pickGeo(game){
   const lv=geoInfo().inf.level;
   if(game==='gfl')return weightedPick(FLQ,q=>rw('f:'+q.id,LV_W[lv['f:'+q.id]||'n']),10).map(q=>({k:'f:'+q.id,c:'florida',prompt:q.q,opts:shuffle(q.opts),ans:q.a,why:q.why}));
-  const pre=game==='gab'?'a:':'g:';
+  const pre=game==='gab'?'a:':game==='gmap'?'m:':game==='grgn'?'r:':'g:';
   return weightedPick(STATES,s=>rw(pre+s.ab,LV_W[lv[pre+s.ab]||'n']),10).map(s=>{
+    if(game==='gtest'||game==='gwcap')return{k:'g:'+s.ab,c:'capital',kind:'type',opts:[],prompt:`What is the capital of ${s.name}?`,ans:s.cap,accept:CAP_ALT[s.ab]||[],why:`${s.cap} is the capital of ${s.name}.`};
+    if(game==='gwstate')return{k:'g:'+s.ab,c:'state',kind:'type',opts:[],prompt:`${s.cap} is the capital of which state?`,ans:s.name,accept:[],why:`${s.cap} is the capital of ${s.name}.`};
+    if(game==='gmap')return{k:'m:'+s.ab,c:'map',kind:'map',prompt:`Tap ${s.name} on the map.`,ans:s.ab,opts:[],reg:s.reg,why:`${s.name} is here. Its capital is ${s.cap}.`};
+    if(game==='grgn')return{k:'r:'+s.ab,c:'region',prompt:`Which part of the country is ${s.name} in?`,opts:shuffle(REGIONS.slice()).slice(0,5),ans:s.reg,why:`${s.name} is in the ${s.reg}.`};
     if(game==='gcap')return{k:'g:'+s.ab,c:'capital',prompt:`What is the capital of ${s.name}?`,opts:mcOpts(s.cap,STATES.map(x=>x.cap)),ans:s.cap,why:`${s.cap} is the capital of ${s.name}.`};
     if(game==='gstate')return{k:'g:'+s.ab,c:'state',prompt:`${s.cap} is the capital of which state?`,opts:mcOpts(s.name,STATES.map(x=>x.name)),ans:s.name,why:`${s.cap} is the capital of ${s.name}.`};
     return{k:'a:'+s.ab,c:'abbr',prompt:`What is the mail code (abbreviation) for ${s.name}?`,opts:mcOpts(s.ab,STATES.map(x=>x.ab)),ans:s.ab,why:`${s.name} is ${s.ab}.`};
@@ -3482,6 +3515,7 @@ const ES_CHEERS=['¡Muy bien!','¡Excelente!','¡Fantástico!','¡Perfecto!','¡
 const ES_GAMES={
   quiz:{name:'Examen de español',d:'12 questions, no hints. The biggest star prize.',ic:'trophy',lead:1},
   listen:{name:'Escucha y elige',d:'Hear a word, then pick what it means.',ic:'sound'},
+  en2es:{name:'Elige el español',d:'See the English and pick the Spanish word.',ic:'quote'},
   match:{name:'Empareja',d:'Match each Spanish word to its English word.',ic:'puzzle'},
   type:{name:'Escríbelo',d:'See the picture and type the Spanish word.',ic:'pencil'},
   fill:{name:'Completa la palabra',d:'Tap the missing letters.',ic:'cards'},
@@ -3532,7 +3566,7 @@ function esOpts(w){
 }
 function esInitItem(game,w,idx){
   const it={es:w.es,wd:w,w:w.es,tries:0,hint:false,done:false,ok:false,msg:null,given:''};
-  if(game==='listen'){it.opts=esOpts(w);it.wrong=[]}
+  if(game==='listen'||game==='en2es'){it.opts=esOpts(w);it.wrong=[]}
   if(game==='quiz'){it.kind=idx%3===2?'type':'mc';it.dir=idx%2?'en2es':'es2en';it.pick=null;it.val='';if(it.kind==='mc')it.opts=esOpts(w)}
   if(game==='fill'){it.w=plainEs(w.es);Object.assign(it,fillInit(it.w))}
   if(game==='scramble'){it.w=plainEs(w.es);Object.assign(it,scrInit(it.w))}
@@ -3611,6 +3645,14 @@ const ESB={
       <div class="choices w">${opts}</div>
       ${it.msg==='right'?`<div class="fb good">${BURST}${esc(it.cheer)} <b>${esc(it.es)}</b> means ${esc(it.wd.en)}.</div>`:''}
       ${it.msg==='retry'?`<div class="fb try">Not that one. Listen again and try once more.</div>`:''}
+      ${it.msg==='reveal'?`<div class="fb try"><b>${esc(it.es)}</b> means ${esc(it.wd.en)}.</div>`:''}`,''];
+  },
+  en2es(it){
+    const opts=it.opts.map(o=>{let cls='choice';if(it.wrong.includes(o.es))cls+=' bad';if(it.done&&o.es===it.es)cls+=' ok';
+      return`<button class="${cls}" data-act="esopt" data-v="${esc(o.es)}" ${it.done||it.wrong.includes(o.es)?'disabled':''}>${esc(o.es)}</button>`}).join('');
+    return[`<p class="mute">How do you say this in Spanish?</p>${esPrompt(it.wd)}<div class="row">${hearBtn('Read it to me','eshearen')}</div><div class="choices w">${opts}</div>
+      ${it.msg==='right'?`<div class="fb good">${BURST}${esc(it.cheer)} <b>${esc(it.es)}</b> means ${esc(it.wd.en)}.</div>`:''}
+      ${it.msg==='retry'?`<div class="fb try">Not that one. Try once more.</div>`:''}
       ${it.msg==='reveal'?`<div class="fb try"><b>${esc(it.es)}</b> means ${esc(it.wd.en)}.</div>`:''}`,''];
   },
   type(it){
@@ -5195,6 +5237,9 @@ function act(a,v,d){
     case'fbdiv':S.fbDiv=v;render();break;
     case'fbflip':{const o=S.fbOpen||(S.fbOpen=new Set());if(o.has(v))o.delete(v);else{o.add(v);say(teamById(v).name)}render();break}
     case'nqpick':nqPick(Number(v));render();break;
+    case'nqcheck':{const el=document.getElementById('nqin');if(el)nqSubmit(el.value);render();break}
+    case'nqmap':nqSubmit(v);render();break;
+    case'nqhint':{const st=nq.st[nq.i];if(!st.done)st.hinted=true;render();break}
     case'nqnext':if(nq.i<nq.qs.length-1){nq.i++;render()}else finishQuiz();break;
     case'fdtoggle':fdToggle(v);render();break;
     case'fdcheck':fdCheck();render();break;

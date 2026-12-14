@@ -14,6 +14,7 @@ Changes to `firestore.rules` are always Normal and take effect only when the own
 | 2026-12-08 | this change | Moved things no longer hide behind furniture; tree keeps its star on screen and always has one; ornaments spread by tree width; velvet sofa and armchair bigger; room 60 units wider each side; map stop names on two rows |
 | 2026-12-11 | this change | The Christmas tree is listed in the Furniture drawer in December and the My tree tab has a Put my tree up / Move my tree here / Take it down button; a tree put away returns under its own name |
 | 2026-12-11 | this change | Word Hunt: words run in all eight directions (up, backward and diagonal as well as across and down); half the filler letters come from the words themselves |
+| 2026-12-13 | this change | Geography gains typed games (Capitals Test with one try and no hints, Write the Capital, Write the State), a tap-the-map game and a region quiz; Español gains Elige el español. Typed and map answers count toward the same mastery as the quizzes |
 | 2026-12-07 | (avatar) | Scarf sits at the neck (3D collar and tail); avatar 10% taller in the room; real hands with fingers and a thumb |
 | 2026-12-07 | (spelling list) | New 12-word spelling list, selected for her once |
 | 2026-12-07 | (sync) | Everything saved on the device stays in the list when the history loads without it (a present could appear, then vanish) |

@@ -105,6 +105,32 @@ for (const d of ['2026-11-28', '2026-12-24', '2026-12-25', '2027-01-01', '2027-0
     return[dirs.size,lost,back>runs*3]`);
   ok(r[0] === 8 && r[1] === 0 && r[2], 'Word Hunt: all 8 directions used, every word findable (forward or backward): ' + JSON.stringify(r));
 }
+/* games ported from the other lab: typed and map geography games, region quiz, Spanish pick-the-Spanish */
+{
+  const G = open(html, many, '2026-12-12');
+  for (const game of ['gtest', 'gwcap', 'gwstate', 'gmap', 'grgn']) {
+    const r = J(G, `const g='${game}';startQuiz(g);const out=[];
+      const bad=nq.qs.some(q=>!q.prompt||!q.ans||(q.kind==='type'?false:q.kind==='map'?false:!q.opts.includes(q.ans)));
+      const html0=nqRunView();out.push(/undefined|NaN|\\[object/.test(html0));
+      const first=nq.qs[0];
+      /* one wrong answer first */
+      if(first.kind==='type')nqSubmit('zzzz');else if(first.kind==='map')nqSubmit(first.ans==='TX'?'ME':'TX');else nqPick(first.opts.findIndex(o=>o!==first.ans));
+      out.push(nq.st[0].wrong.length===1,nq.st[0].done===(g==='gtest'));
+      nq.qs.forEach((q,i)=>{nq.i=i;if(nq.st[i].done)return;if(q.kind==='type')nqSubmit(q.ans);else if(q.kind==='map')nqSubmit(q.ans);else nqPick(q.opts.indexOf(q.ans))});
+      nq.qs.forEach((q,i)=>{nq.i=i;if(/undefined|NaN|\\[object/.test(nqRunView()))out.push('view'+i)});
+      nq.i=nq.qs.length-1;finishQuiz();
+      const s=S.sessions.find(x=>x.mode==='geo'&&x.items.some(i=>i.g===g));
+      return[bad,out,!!s,s&&s.total,s&&s.correct]`);
+    ok(r[0] === false && r[1][0] === false && r[1][1] && r[1][2] && r[2] && r[3] === 10 && r[4] >= 9, 'geography game ' + game + ' runs and saves: ' + JSON.stringify(r));
+  }
+  /* typed answers: case, spaces, accents of "Saint Paul" and the one-try test */
+  const ty = J(G, `startQuiz('gwcap');const q={kind:'type',ans:'Saint Paul',accept:CAP_ALT.MN};nq.qs[0]=Object.assign(nq.qs[0],q);nqSubmit('  st paul ');return[nq.st[0].ok,nq.st[0].h]`);
+  ok(ty[0] === true && ty[1] === false, 'a typed capital accepts St. Paul for Saint Paul');
+  const sp = J(G, `startEs('en2es');const it=es.items[0],o=[ESB.en2es(it)[0].includes('data-v="'+it.es+'"')];
+    esAct('esopt',it.opts.find(x=>x.es!==it.es).es);o.push(it.msg==='retry'&&!it.done);esAct('esopt',it.es);o.push(it.done&&it.ok&&it.helped);
+    es.items.forEach(x=>{if(!x.done){x.done=true;x.ok=true}});finishEs();o.push(es.result.total>0);return o`);
+  ok(sp.every(Boolean), 'Elige el español: choices, retry, right on the second try, and it saves: ' + JSON.stringify(sp));
+}
 const jan = open(html, many, '2027-01-03');
 ok(J(jan, 'return homeView()').includes('presents to open'), 'January: unopened presents can still be opened');
 J(jan, 'openPresents(true);return 1');

@@ -27,3 +27,4 @@ Status: **Live** = released and checked in a test browser with the database bloc
 | 2026-12-08 | Moved things stay in sight; tree always has a star; ornaments spread; bigger sofa and armchair; wider room; map names on two lines | Live |
 | 2026-12-11 | Christmas tree can be put back after it is put away (drawer and My tree tab) | Live |
 | 2026-12-11 | Word Hunt hides words in all eight directions, backward too, with lookalike filler letters | Live |
+| 2026-12-13 | Games from the other lab added: Capitals Test, Write the Capital, Write the State, Find the State (map), Which Region, Elige el español | Live |
