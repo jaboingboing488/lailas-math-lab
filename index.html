@@ -407,6 +407,10 @@ canvas.room3d{display:block;width:100%;height:auto;touch-action:manipulation;cur
 .usmap.quiz text{display:none}.usmap .st.hl{fill:var(--gold)}.usmap .st.bad{fill:var(--warn);pointer-events:none}.usmap .st.ok{fill:var(--good)}
 .usmap text{fill:#14172A;font-weight:800;text-anchor:middle;pointer-events:none;paint-order:stroke;stroke:rgba(255,255,255,.75);stroke-width:2.4px}
 .mapzoom .usmap{max-width:250px;margin-inline:auto}
+.picbox{font-size:3.2rem;line-height:1;text-align:center;padding:6px 0}.picbox.big{font-size:4.2rem;padding:10px 0 2px}.picbox.sm{font-size:1.9rem;padding:0}.picgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}.pictile{display:flex;flex-direction:column;align-items:center;gap:2px;padding:10px 6px;border-radius:14px;background:var(--card2);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink);font:inherit}.pictile b{font-size:.95rem}
+.lesson svg{max-width:100%;height:auto;border-radius:12px;margin-top:8px}
+.lvcard .track2{display:block;height:10px;margin-top:6px}.lvcard.open{border-left:6px solid var(--good,#2fbf71)}
+.mode.examtop{box-shadow:inset 0 0 0 3px var(--accent),var(--shadow)}.examtag{display:block;width:fit-content;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--accent);color:var(--accent-ink,#fff);font-weight:800;font-size:.74rem}
 .mapinfo{display:flex;flex-direction:column;gap:2px;background:var(--card2);border-radius:14px;padding:10px 12px;margin-top:8px;box-shadow:inset 0 0 0 2px #E5409B}
 .owlcard{box-shadow:inset 0 0 0 2px #B58BE8,var(--shadow)}
 .owlpic svg{width:74px;height:52px}
@@ -467,6 +471,48 @@ const TYPES={
   divmiss:{label:'Missing number (division)',op:'?',gen(){return[0,0]}},
   divword:{label:'Sharing and grouping problems',op:'?',gen(){return[0,0]}}
 };
+/* ---------- Level 2: Grade 4 skills (they open after the Grade 3 skills are strong) ---------- */
+const g4q=(type,text,ans,wrong,cs,fmt,lv)=>{
+  const ds=[...new Set(wrong.filter(v=>Number.isInteger(v)&&v>=0&&v!==ans))].slice(0,3);
+  let k=1;while(ds.length<3){const v=ans+k*(k%2?1:-1)*Math.ceil(k/2);k++;if(v>=0&&v!==ans&&!ds.includes(v))ds.push(v)}
+  return{type,kind:type,op:'g4',a:0,b:0,ans,text,fmt,form:null,lv,choices:shuffle([ans,...ds]),cs};
+};
+const G4={
+  g4round(fmt,lv){
+    const p=pick([10,100]),n=p===10?ri(11,994):ri(101,9990),dn=Math.floor(n/p)*p,up=dn+p,ans=n%p>=p/2?up:dn;
+    const d=p===10?n%10:Math.floor(n/10)%10,where=p===10?'ones':'tens';
+    return g4q('g4round',`Round ${n} to the nearest ${p}.`,ans,[ans===up?dn:up,ans+p,ans-p,Math.round(n/(p*10))*p*10],
+      [`Look at the digit in the ${where} place. In ${n} it is ${d}.`,`If that digit is 5 or more, round up. If it is 4 or less, round down.`,`${n} rounds to ${ans}.`],fmt,lv);
+  },
+  g4perim(fmt,lv){
+    const l=ri(4,15),w=ri(2,l-1),ans=2*(l+w);
+    return g4q('g4perim',`A rectangle is ${l} cm long and ${w} cm wide. What is its perimeter in cm?`,ans,[l*w,l+w,2*l+w,ans+2,ans-2],
+      [`The perimeter is the distance all the way around. A rectangle has 2 long sides and 2 short sides.`,`${l} + ${w} + ${l} + ${w} = ${ans}.`,`The perimeter is ${ans} cm.`],fmt,lv);
+  },
+  g4area(fmt,lv){
+    const l=ri(3,12),w=ri(2,l-1),ans=l*w;
+    return g4q('g4area',`A rectangle is ${l} units long and ${w} units wide. What is its area in square units?`,ans,[2*(l+w),l+w,ans+l,ans-w,ans+w],
+      [`Area is how many unit squares fit inside. Picture ${w} rows with ${l} squares in each row.`,`Multiply: ${l} × ${w} = ${ans}.`,`The area is ${ans} square units.`],fmt,lv);
+  },
+  g4mul2(fmt,lv){
+    const a=ri(12,49),b=ri(2,9),t=Math.floor(a/10)*10,o=a%10,ans=a*b;
+    return g4q('g4mul2',`${a} × ${b} = ?`,ans,[ans+10,ans-10,ans+b,ans-b,t*b+o],
+      [`Break ${a} into ${t} and ${o}.`,`${t} × ${b} = ${t*b} and ${o} × ${b} = ${o*b}.`,`Add them: ${t*b} + ${o*b} = ${ans}.`],fmt,lv);
+  },
+  g4rem(fmt,lv){
+    const b=ri(3,9),q=ri(3,9),r=ri(1,b-1),a=b*q+r;
+    return g4q('g4rem',`What is the remainder when ${a} is divided by ${b}?`,r,[q,b-r,r+1,b],
+      [`Find the biggest number of ${b}s that fit in ${a}: ${b} × ${q} = ${b*q}.`,`Subtract: ${a} − ${b*q} = ${r}.`,`The remainder is ${r}.`],fmt,lv);
+  }
+};
+Object.assign(TYPES,{
+  g4round:{label:'Rounding',op:'g4',gen(){return[0,0]}},
+  g4perim:{label:'Perimeter of rectangles',op:'g4',gen(){return[0,0]}},
+  g4area:{label:'Area of rectangles',op:'g4',gen(){return[0,0]}},
+  g4mul2:{label:'Two-digit times one-digit',op:'g4',gen(){return[0,0]}},
+  g4rem:{label:'Remainders',op:'g4',gen(){return[0,0]}}
+});
+const G4TYPES=Object.keys(G4);
 const TYPE_KEYS=Object.keys(TYPES);
 const GROUPS=[
   {k:'sub',label:'Subtraction',types:['sub2','sub3o','sub3t','sub3b','subz','sub32']},
@@ -478,7 +524,7 @@ const GROUPS=[
 ];
 const SKILL_SECTIONS=[['Subtraction',GROUPS[0].types],['Addition',GROUPS[1].types],['Multiplication',GROUPS[2].types],['Division',GROUPS[3].types],['Problem solving',['word','miss']]];
 const opSym=op=>op==='-'?'−':op==='×'?'×':op==='÷'?'÷':'+';
-const wordish=q=>q.type==='word'||q.type==='mulword'||q.type==='divword';
+const wordish=q=>q.type==='word'||q.type==='mulword'||q.type==='divword'||q.op==='g4';
 const missish=q=>q.type==='miss'||q.type==='mulmiss'||q.type==='divmiss';
 const MULW=[
   (a,b,n)=>`${n} has ${a} bags with ${b} apples in each bag. How many apples does ${n} have in all?`,
@@ -540,6 +586,7 @@ function makeDiv(type,fmt,lv){
   return q;
 }
 function makeQ(type,fmt,lv){
+  if(G4[type])return G4[type](fmt,lv==null?1:lv);
   lv=lv==null?1:lv;
   if(type==='mulmiss'||type==='mulword'||TYPES[type].op==='×')return makeMul(type,fmt,lv);
   if(type==='divmiss'||type==='divword'||TYPES[type].op==='÷')return makeDiv(type,fmt,lv);
@@ -565,6 +612,7 @@ function makeQ(type,fmt,lv){
 function classify(q,g){
   const v=Number(g);
   if(!Number.isFinite(v))return'other';
+  if(q.op==='g4')return[1,10,100].includes(Math.abs(v-q.ans))?'slip':'other';
   if(q.op==='×'){
     if(q.type==='mulmiss'){if([q.prod-q.a,q.prod+q.a,q.prod].includes(v))return'wrongop'}
     else{
@@ -589,6 +637,7 @@ function classify(q,g){
 const ERR_LABEL={regroup:'Regrouping step went wrong (smaller-from-bigger or forgot to take 1 away)',smaller:'Subtracted the smaller digit from the bigger one',reduce:'Regrouped, but forgot to take 1 away from the next place',carry:'Forgot to carry when adding',slip:'Off by one fact (1, 10 or 100 away)',wrongop:'Used the wrong operation (added or subtracted instead)',neighbor:'Skip counting was one group too many or too few',swap:'Gave a number from the problem instead of the answer',rule:'Mixed up the 0 and 1 rules in division (0 divided by a number is 0, a number divided by 1 stays the same, a number divided by itself is 1)',zeros:'Lost or added a zero',blank:'Left blank',other:'Other mistakes'};
 const PLACE=['ones','tens','hundreds'],ONE=['one','ten','hundred'];
 function steps(q){
+  if(q.cs)return q.cs;
   const s=coreSteps(q);
   if(!q.form||q.op==='×'||q.op==='÷')return s;
   const intro=q.form==='start'?`Think: ? − ${q.b} = ${q.a}, so add: ${q.a} + ${q.b}.`:q.form==='addend'?`Think: ${q.b} + ? = ${q.a}, so subtract: ${q.a} − ${q.b}.`:`Think: ${q.a} − ? = ${q.b}, so subtract: ${q.a} − ${q.b}.`;
@@ -1239,11 +1288,11 @@ function prizeSnap(){const env=prizeEnv();return new Set(prizeList().concat(xmas
 function prizeNew(snap){const env=prizeEnv();return prizeList().concat(xmasList()).filter(p=>!snap.has(p.key)&&prizeUnlocked(p.x,env)).map(p=>p.name).concat(treeSnapKeys().concat(worldSnapKeys(),owlSnapKeys()).filter(k=>!snap.has(k[0])).map(k=>k[1]))}
 
 /* ---------- run setup ---------- */
-const PRIOR={sub2:3,sub3o:3,sub3t:3,sub3b:3,subz:3,sub32:3,add3:1,word:1.5,miss:1.5,mulA:2,mulB:2,mulC:2,mulD:2,mul10:2,mulE:2,mulmiss:1.5,mulword:1.5,divA:2.5,divB:2.5,divC:2.5,divD:2.5,divmiss:1.5,divword:1.5};
+const PRIOR={sub2:3,sub3o:3,sub3t:3,sub3b:3,subz:3,sub32:3,add3:1,word:1.5,miss:1.5,mulA:2,mulB:2,mulC:2,mulD:2,mul10:2,mulE:2,mulmiss:1.5,mulword:1.5,divA:2.5,divB:2.5,divC:2.5,divD:2.5,divmiss:1.5,divword:1.5,g4round:2,g4perim:2,g4area:2,g4mul2:2,g4rem:2};
 const WEIGHT={sub3b:2,sub3t:2,word:2};
 function activeTypes(){
   const on=GROUPS.filter(g=>S.topics.includes(g.k)).flatMap(g=>g.types);
-  return on.length?on:['sub2'];
+  return(on.length?on:['sub2']).concat(mathOpen()?G4TYPES:[]);
 }
 function planTypes(mode,n){
   const act=activeTypes();
@@ -1797,6 +1846,87 @@ Object.assign(SENT,{
   corridor:'We tiptoed down the long corridor.',staircase:'The staircase turned and led to a new floor.',passage:'A hidden passage led out of the library.',
   library:'She borrowed three books from the library.',greenhouse:'Plants grow all year long inside the greenhouse.',chamber:'The treasure was locked in a chamber far below.'
 });
+/* ---------- Level 2: more content opens when enough of the current content is passed on a test. Once open it stays open. ---------- */
+const GRADE4=[
+  {id:'g4silent',name:'Level 2: Silent letters',note:'knuckle, autumn, island',words:['knuckle','wrestle','autumn','column','honest','sword','thumb','island','listen','whistle']},
+  {id:'g4ous',name:'Level 2: The -ous ending',note:'famous, nervous, delicious',words:['famous','nervous','delicious','jealous','serious','tremendous','marvelous','ridiculous','previous','victorious']},
+  {id:'g4tion',name:'Level 2: -tion and -sion',note:'vacation, question, decision',words:['vacation','question','invention','direction','collection','decision','television','explosion','erosion','conclusion']},
+  {id:'g4pre',name:'Level 2: Prefixes',note:'reread, unfair, disagree',words:['reread','rewrite','unfair','disagree','disappear','misspell','mistake','preheat','prevent','unusual']},
+  {id:'g4comp',name:'Level 2: Compound words',note:'sunflower, rainbow, popcorn',words:['sunflower','baseball','notebook','rainbow','popcorn','grasshopper','thunderstorm','fingernail','butterfly','afternoon']},
+  {id:'g4tricky',name:'Level 2: Tricky words',note:'surprise, february, weird',words:['surprise','february','separate','weird','whether','answer','beautiful','probably','favorite','different']}
+];
+Object.assign(SENT,{
+  knuckle:'She knocked on the door with one knuckle.',wrestle:'My brother and I like to wrestle on the soft rug.',autumn:'Leaves turn red and gold in autumn.',column:'The tall column held up the roof of the old building.',honest:'It is always best to be honest.',
+  sword:'The knight raised his sword high.',thumb:'I hurt my thumb when I shut the drawer.',island:'We took a boat to a small island.',listen:'Please listen to the directions before you start.',whistle:'The coach blew her whistle to start the game.',
+  famous:'The famous singer waved to the crowd.',nervous:'I felt nervous before the big game.',delicious:'The soup smelled delicious.',jealous:'He felt jealous when his friend got a new bike.',serious:'The teacher gave us a serious talk about safety.',
+  tremendous:'The fans let out a tremendous cheer.',marvelous:'The magician did a marvelous trick.',ridiculous:'The clown wore a ridiculous hat.',previous:'Look at the previous page to find the answer.',victorious:'Our team was victorious in the final game.',
+  vacation:'We go to the beach for our summer vacation.',question:'Raise your hand if you have a question.',invention:'The telephone was a great invention.',direction:'Which direction is the park from here?',collection:'She has a shell collection on her shelf.',
+  decision:'It was a hard decision to make.',television:'We watched a show on television.',explosion:'The volcano made a loud explosion.',erosion:'Rain and wind cause erosion of the soil.',conclusion:'Write a strong conclusion at the end of your story.',
+  reread:'I will reread the chapter to find the clue.',rewrite:'Please rewrite your sentence with a capital letter.',unfair:'It is unfair to cut in line.',disagree:'I disagree, and I will tell you why.',disappear:'The sun will disappear behind the clouds.',
+  misspell:'Try not to misspell your name.',mistake:'Everyone makes a mistake sometimes.',preheat:'Preheat the oven before you bake the cookies.',prevent:'A helmet can prevent a head injury.',unusual:'We saw an unusual bird in the yard.',
+  sunflower:'A sunflower turns its face toward the sun.',baseball:'He hit the baseball over the fence.',notebook:'I wrote my notes in a blue notebook.',rainbow:'A rainbow appeared after the rain.',popcorn:'We shared a bowl of popcorn at the movies.',
+  grasshopper:'The grasshopper jumped into the tall grass.',thunderstorm:'A loud thunderstorm kept me awake last night.',fingernail:'She painted each fingernail a different color.',butterfly:'A butterfly landed on the flower.',afternoon:'We play outside every afternoon.',
+  surprise:'We planned a surprise party for Grandma.',february:'My birthday is in february.',separate:'Please separate the red blocks from the blue blocks.',weird:'It is weird to see snow in Florida.',whether:'I wonder whether it will rain today.',
+  answer:'Write your answer on the line.',beautiful:'The garden was beautiful in spring.',probably:'It will probably be sunny tomorrow.',favorite:'Pizza is my favorite food.',different:'Each snowflake is different.'
+});
+const LV_NEED=.6,LV_UNIT3=()=>[...new Set(UNIT3.flatMap(l=>l.words))];
+const passedWords=(list,game)=>{const s=new Set();list.forEach(x=>(x.items||[]).forEach(i=>{if(i.g===game&&i.ok&&i.w)s.add(i.w)}));return s};
+function mathProven(){
+  const run={},ok=new Set();
+  mathSess().slice().sort((a,b)=>a.ts-b.ts).forEach(x=>(x.items||[]).forEach(i=>{const t=i.t;if(!t||G4[t])return;if(i.ok&&!i.h){run[t]=(run[t]||0)+1;if(run[t]>=5)ok.add(t)}else run[t]=0}));
+  return ok;
+}
+let lvMemo={sig:'',v:{}};
+function lvInfo(sub){
+  const sig=S.sessions.length+':'+(S.sessions[0]&&S.sessions[0].ts);
+  if(lvMemo.sig!==sig)lvMemo={sig,v:{}};
+  if(lvMemo.v[sub])return lvMemo.v[sub];
+  const mk=(have,total,name,fresh,how)=>{const need=Math.ceil(total*LV_NEED);return{have:Math.min(have,total),total,need,name,fresh,how:how(need),open:have>=need}};
+  let o;
+  if(sub==='spell'){const p=passedWords(spellSess(),'test'),ws=LV_UNIT3();o=mk(ws.filter(w=>p.has(w)).length,ws.length,'Level 2: Grade 4 spelling','six new lists: silent letters, -ous, -tion and -sion, prefixes, compound words and tricky words',n=>`Pass ${n} words on the Practice Test`)}
+  else if(sub==='es'){const p=passedWords(esSess(),'quiz');o=mk(ES_L1.filter(w=>p.has(w.es)).length,ES_L1.length,'Level 2: more Spanish','six new lists: clothes, fruits and vegetables, nature, the city, more action words and question words',n=>`Pass ${n} words on the Examen de español`)}
+  else if(sub==='fb'){const inf=nflInfo(nflSess());o=mk(RULES.filter(r=>inf.mastered.has('r:'+r.id)).length,RULES.length,'Level 2: Pro Rules','twelve harder rules in Rookie Rules: penalties, challenges, the two-minute warning and more',n=>`Master ${n} rules (right twice in a row)`)}
+  else{const ks=TYPE_KEYS.filter(k=>!G4[k]);o=mk(mathProven().size,ks.length,'Level 2: Grade 4 math','five new skills: rounding, perimeter, area, two-digit times one-digit and remainders',n=>`Get 5 right in a row with no hints on ${n} skills`)}
+  return lvMemo.v[sub]=o;
+}
+function lvOpen(sub){
+  if(store.get('lmath.lv.'+sub,false))return true;
+  if(lvInfo(sub).open){store.set('lmath.lv.'+sub,true);return true}
+  return false;
+}
+const spOpen=()=>lvOpen('spell'),esOpen=()=>lvOpen('es'),fbOpen=()=>lvOpen('fb'),mathOpen=()=>lvOpen('math');
+function lvCard(sub){
+  const o=lvInfo(sub),open=lvOpen(sub),p=Math.round(100*Math.min(o.have,o.need)/o.need);
+  if(open)return`<section class="card lvcard open"><div class="row between"><h3>${o.name}</h3><span class="pill">Open</span></div><p class="mute">She earned it. It adds ${o.fresh}.</p></section>`;
+  return`<section class="card lvcard"><div class="row between"><h3>${o.name}</h3><span class="pill plain">Locked</span></div><p class="mute">It adds ${o.fresh}. ${o.how} to open it (${o.have} so far).</p><span class="track2" role="img" aria-label="${o.have} of ${o.need}"><span class="fill" style="width:${p}%"></span></span></section>`;
+}
+/* Spanish Level 2 lists join the Spanish lists the first time they open */
+let ES_L2_ON=false;
+function applyLevels(){
+  if(!ES_L2_ON&&esOpen()){ES_L2_ON=true;ES_L2.forEach(l=>{ES_LISTS.push(l);l.words.forEach(w=>{ES_ALL.push(w);ES_BY[w.es]=w})})}
+}
+/* pictures that help a spelling word make sense (never shown during a test) */
+const PIC_EN={
+  alarm:'⏰',author:'✍️',carnivore:'🦁',carton:'🥛',charted:'📊',dormant:'🌋',forgotten:'🤔',import:'🚢',march:'🥁',ornament:'🎄',pardon:'🙏',report:'📰',
+  caterpillar:'🐛',circus:'🎪',jersey:'👕',stir:'🥄',summer:'☀️',thirteen:'13',turtle:'🐢',button:'🔘',challenge:'🏆',collect:'🧺',elbow:'💪',lesson:'📚',suddenly:'⚡',hunger:'🍽️',
+  fiber:'🥦',open:'📂',receive:'🎁',decreasing:'📉',future:'🔮',patient:'🩺',locate:'📍',potatoes:'🥔',bicycle:'🚲',gentle:'🤲',tackle:'🏈',candle:'🕯️',juggle:'🤹',needle:'🪡',terrible:'😱',fable:'📖',maple:'🍁',ripple:'🌊',triple:'3️⃣',
+  exhausted:'🥱',oatmeal:'🥣',coach:'🧑‍🏫',groan:'😩',protein:'🥚',toilet:'🚽',couch:'🛋️',highlighter:'🖍️',release:'🕊️',youth:'🧒',
+  castle:'🏰',wizard:'🧙',magical:'✨',mystery:'🕵️',platform:'🚉',courage:'🦁',whisper:'🤫',lantern:'🏮',shadow:'👥',journey:'🧭',curious:'🧐',enormous:'🐘',
+  potion:'🧪',cauldron:'🫕',broomstick:'🧹',feather:'🪶',scarlet:'🟥',lightning:'⚡',trophy:'🏆',secret:'🤐',dungeon:'⛓️',ancient:'🏺',invisible:'🫥',enchanted:'🪄',
+  dragon:'🐉',unicorn:'🦄',phoenix:'🔥',goblin:'👺',giant:'🏔️',ghost:'👻',corridor:'🚪',staircase:'🪜',library:'📚',greenhouse:'🌿',chamber:'🗝️',
+  knuckle:'✊',wrestle:'🤼',autumn:'🍂',column:'🏛️',honest:'🤝',sword:'🗡️',thumb:'👍',island:'🏝️',listen:'👂',whistle:'🎵',
+  famous:'🌟',nervous:'😬',delicious:'😋',jealous:'😒',serious:'😐',tremendous:'📣',marvelous:'🎩',ridiculous:'🤡',previous:'⏮️',victorious:'🏆',
+  vacation:'🏖️',question:'❓',invention:'💡',direction:'🧭',collection:'🗃️',decision:'🤔',television:'📺',explosion:'💥',erosion:'⛰️',conclusion:'🏁',
+  reread:'📖',rewrite:'✍️',unfair:'⚖️',disagree:'🙅',disappear:'🫥',misspell:'✏️',mistake:'❌',preheat:'🔥',prevent:'🛑',unusual:'🌀',
+  sunflower:'🌻',baseball:'⚾',notebook:'📓',rainbow:'🌈',popcorn:'🍿',grasshopper:'🦗',thunderstorm:'⛈️',fingernail:'💅',butterfly:'🦋',afternoon:'🌤️',
+  surprise:'🎉',february:'🗓️',separate:'↔️',weird:'🤪',whether:'🤔',answer:'💬',beautiful:'🌺',probably:'🤷',favorite:'⭐',different:'🔀'
+};
+const picSp=w=>PIC_EN[String(w).toLowerCase()]||'';
+const picBox=(e,c)=>e?`<div class="picbox ${c||''}" aria-hidden="true">${e}</div>`:'';
+/* the same refresher schedule for mastered things: back after 2 weeks, then 1 month, then 3 months */
+const FRESH_GAP=[14,30,90];
+/* the test goes first on a subject screen */
+const examTop=(act,v,title,desc,tag,key)=>`<button class="mode lead examtop" data-act="${act}" data-v="${v}"><span class="ic">${ICON.trophy}</span><span><h3>${title}</h3><span class="d">${desc}</span><span class="examtag">${tag}</span>${key?starTag(key):''}</span>${ICON.next}</button>`;
 const SP_GAMES={
   test:{name:'Practice Test',d:'Hear each word and a sentence, then type it. No hints, like the real test.',ic:'trophy',lead:1},
   cards:{name:'Look, Cover, Write',d:'Study a word, cover it, then write it from memory.',ic:'cards'},
@@ -1825,7 +1955,7 @@ function hpAuto(){
   store.set('lmath.hpPicked',true);
   if(/^u3w/.test(S.splist)){S.splist='hp1';store.set('lmath.splist','hp1');touchProfile()}
 }
-const spLists=()=>UNIT3.concat(hpOn()?HP_LISTS:[],customLists());
+const spLists=()=>UNIT3.concat(hpOn()?HP_LISTS:[],spOpen()?GRADE4:[],customLists());
 const allWords=()=>[...new Set(spLists().flatMap(l=>l.words))];
 const sentOf=w=>SENT[w]||null;
 const blankSent=w=>{const s=sentOf(w);return s?s.replace(new RegExp('\\b'+w+'\\b','i'),'_____'):null};
@@ -2162,7 +2292,8 @@ const helmetSvg=c=>`<svg viewBox="0 0 40 32" aria-hidden="true"><path d="M4 18C4
 const FB_GAMES={
   quiz:{name:'Game Day Quiz',d:'10 questions about teams, places, divisions and conferences.',ic:'football',lead:1},
   draft:{name:'Division Draft',d:'Pick the 4 teams that belong in each division.',ic:'puzzle'},
-  rules:{name:'Rookie Rules',d:'Learn how football works, one rule at a time.',ic:'whistle'}
+  rules:{name:'Rookie Rules',d:'Learn how football works, one rule at a time.',ic:'whistle'},
+  fpos:{name:'Positions Quiz',d:'Who plays where, and what each player does.',ic:'cards'}
 };
 const R=(id,q,opts,a,why)=>({id,q,opts,a,why});
 const TF=['True','False'];
@@ -2197,6 +2328,80 @@ const RULES=[
   R('games','How many regular-season games does each team play?',['12','14','17','20'],'17','Each team plays 17 games, with one week off (a bye week).'),
   R('sb','What is the NFL championship game called?',['The Super Bowl','The World Series','The Final Four','The Stanley Cup'],'The Super Bowl','The AFC champion plays the NFC champion in the Super Bowl.')
 ];
+/* Level 2: Pro Rules open after most of the Rookie Rules are mastered */
+const RULES2=[
+  R('dgame','A team does not snap the ball before the play clock runs out. The penalty is called delay of game. How many yards is it?',['5','10','15','1'],'5','Delay of game costs the offense 5 yards.'),
+  R('hold','An offensive lineman grabs a defender to stop him. That penalty is called holding. How many yards is it?',['10','5','15','20'],'10','Offensive holding is a 10-yard penalty.'),
+  R('dpi','A defender interferes with a receiver while the pass is in the air. In the NFL, where does the ball go?',['Where the foul happened','Back to the line of scrimmage','To the 50-yard line','To the 1-yard line'],'Where the foul happened','Pass interference is a spot foul, and the offense also gets an automatic first down.'),
+  R('onside','Why does a team try an onside kick?',['To get the ball back right away','To score a field goal','To stop the clock for halftime','To switch sides'],'To get the ball back right away','The ball must go at least 10 yards before the kicking team can touch it, so the kicking team has a small chance to recover it.'),
+  R('touchback','A punt rolls into the end zone and stays there. Where does the other team start?',['At its own 20-yard line','At the 50-yard line','At the 1-yard line','At its own 10-yard line'],'At its own 20-yard line','That is a touchback. The other team starts at its own 20-yard line.'),
+  R('challenge','A coach throws a red flag onto the field. What is the coach asking for?',['A review of the call','A timeout','A coin toss','A penalty on his own team'],'A review of the call','The red flag is a challenge. The officials look at the video replay.'),
+  R('twomin','The two-minute warning is a stop in the game. In which quarters does it happen?',['The second and the fourth','The first and the third','Only the fourth','Every quarter'],'The second and the fourth','It happens when two minutes are left in each half.'),
+  R('scrim','What is the imaginary line where the ball is placed before each play?',['The line of scrimmage','The goal line','The sideline','The 50-yard line'],'The line of scrimmage','The line of scrimmage is where the ball sits before the snap.'),
+  R('xpdist','In the NFL, the extra point is snapped from the 15-yard line. About how long is that kick?',['33 yards','15 yards','50 yards','10 yards'],'33 yards','The goal posts are behind the end zone, so the kick is about 33 yards.'),
+  R('rough','The quarterback has already thrown the ball, and a defender hits him late. That penalty is called...',['Roughing the passer','Offside','Delay of game','False start'],'Roughing the passer','Roughing the passer protects the quarterback. It costs the defense 15 yards.'),
+  R('feet','To make a catch in the NFL, how many feet must the receiver get down in bounds?',['Two','One','Three','None'],'Two','A receiver needs both feet in bounds, with control of the ball.'),
+  R('playoff','How many teams from each conference make the NFL playoffs?',['7','4','6','12'],'7','Seven teams from the AFC and seven from the NFC make the playoffs.')
+];
+const rulePool=()=>RULES.concat(fbOpen()?RULES2:[]);
+/* ---------- Football positions and roles, with field diagrams ---------- */
+const FPOS=[
+ {id:'qb',side:'off',name:'Quarterback',role:'The leader of the offense. Takes the snap, then throws the ball, hands it off or runs with it.',ask:'takes the snap and throws most of the passes'},
+ {id:'rb',side:'off',name:'Running back',role:'Lines up behind the quarterback. Takes handoffs and runs with the ball, and sometimes catches short passes.',ask:'takes handoffs and runs with the ball'},
+ {id:'wr',side:'off',name:'Wide receiver',role:'Lines up near the sideline and runs routes to get open so the quarterback can throw to them.',ask:'lines up near the sideline and runs routes to catch passes'},
+ {id:'te',side:'off',name:'Tight end',role:'Plays next to the offensive line. Blocks like a lineman and also catches passes like a receiver.',ask:'both blocks and catches passes, next to the offensive line'},
+ {id:'c',side:'off',name:'Center',role:'The lineman in the middle. Snaps the ball to the quarterback to start every play, then blocks.',ask:'snaps the ball to the quarterback'},
+ {id:'g',side:'off',name:'Guard',role:'Lines up on each side of the center. Blocks defenders so the runner and the quarterback have room.',ask:'blocks next to the center'},
+ {id:'t',side:'off',name:'Tackle',role:'Lines up at the end of the offensive line. Blocks the fastest pass rushers to protect the quarterback.',ask:'lines up at the end of the offensive line and protects the quarterback'},
+ {id:'de',side:'def',name:'Defensive end',role:'Lines up at the end of the defensive line. Rushes the quarterback and stops runs that go outside.',ask:'lines up at the end of the defensive line and rushes the quarterback'},
+ {id:'dt',side:'def',name:'Defensive tackle',role:'Lines up in the middle of the defensive line. Plugs the gaps to stop runs and pushes into the backfield.',ask:'plugs the middle to stop runs'},
+ {id:'lb',side:'def',name:'Linebacker',role:'Lines up behind the defensive line. Tackles runners, covers receivers and sometimes rushes the quarterback.',ask:'plays behind the defensive line and tackles runners'},
+ {id:'cb',side:'def',name:'Cornerback',role:'Lines up across from a wide receiver and tries to stop the catch.',ask:'covers a wide receiver'},
+ {id:'s',side:'def',name:'Safety',role:'The last line of defense. Plays deep to stop long passes and helps tackle runners who get past everyone.',ask:'plays deep as the last line of defense'},
+ {id:'k',side:'st',name:'Kicker',role:'Kicks field goals and extra points through the goalposts, and kicks off to start each half.',ask:'kicks field goals and extra points'},
+ {id:'p',side:'st',name:'Punter',role:'Kicks the ball far downfield on fourth down so the other team has to start farther from the end zone.',ask:'punts the ball downfield on fourth down'},
+ {id:'ls',side:'st',name:'Long snapper',role:'Snaps the ball a long way back to the punter or the holder on kicks.',ask:'snaps the ball back on punts and kicks'},
+ {id:'kr',side:'st',name:'Returner',role:'Waits deep to catch kickoffs and punts, then runs the ball back toward the other end zone.',ask:'catches kickoffs and punts and runs them back'}
+];
+const FP_SIDE={off:['Offense','The team with the ball tries to move it down the field and score.'],def:['Defense','The team without the ball tries to stop the offense and take the ball away.'],st:['Special teams','These players handle kicks: field goals, punts and kickoffs.']};
+const FP_XY={
+ off:[['qb',50,48,'QB'],['rb',50,58,'RB'],['wr',8,41,'WR'],['wr',92,41,'WR'],['te',76,41,'TE'],['c',50,41,'C'],['g',42,41,'G'],['g',58,41,'G'],['t',34,41,'T'],['t',66,41,'T']],
+ def:[['de',33,30,'DE'],['dt',44,30,'DT'],['dt',56,30,'DT'],['de',67,30,'DE'],['lb',38,20,'LB'],['lb',50,20,'LB'],['lb',62,20,'LB'],['cb',9,28,'CB'],['cb',91,28,'CB'],['s',36,8,'S'],['s',64,8,'S']],
+ st:[['ls',50,41,'LS'],['k',50,58,'K'],['p',50,66,'P'],['kr',50,8,'R']]
+};
+function fpField(side,hl){
+  const col=side==='def'?'#B8283A':'#E3A21A',ink=side==='def'?'#fff':'#1A1A1A';
+  let g='<rect x="0" y="0" width="100" height="74" rx="3" fill="#2E8B57"/>';
+  for(let i=0;i<8;i++)g+=`<rect x="0" y="${i*9.25}" width="100" height="4.6" fill="rgba(255,255,255,.06)"/>`;
+  [14,26,38,50,62].forEach(y=>{g+=`<line x1="0" y1="${y}" x2="100" y2="${y}" stroke="rgba(255,255,255,.35)" stroke-width=".4"/>`});
+  g+='<line x1="0" y1="36" x2="100" y2="36" stroke="#fff" stroke-width=".9" stroke-dasharray="3 2"/><text x="3" y="34.2" fill="#fff" font-size="3.2" font-weight="700" opacity=".85">line of scrimmage</text>';
+  const dots=FP_XY[side].slice();
+  if(side==='off'){FP_XY.def.forEach(([id,x,y])=>{g+=`<circle cx="${x}" cy="${y}" r="2.1" fill="#B8283A" opacity=".35"/>`})}
+  if(side==='def'){FP_XY.off.forEach(([id,x,y])=>{g+=`<circle cx="${x}" cy="${y>=41?y+3:y}" r="2.1" fill="#E3A21A" opacity=".35"/>`})}
+  if(side==='st'){[30,36,42,58,64,70].forEach(x=>{g+=`<circle cx="${x}" cy="41" r="2" fill="#E3A21A" opacity=".4"/>`});[22,30,38,62,70,78].forEach(x=>{g+=`<circle cx="${x}" cy="31" r="2" fill="#B8283A" opacity=".4"/>`})}
+  dots.forEach(([id,x,y,l])=>{const on=!hl||id===hl;
+    g+=`<g opacity="${on?1:.4}"><circle cx="${x}" cy="${y}" r="${on&&hl?4.8:3.6}" fill="${col}" stroke="${on&&hl?'#fff':'rgba(0,0,0,.35)'}" stroke-width="${on&&hl?1.2:.5}"/><text x="${x}" y="${y+1.3}" text-anchor="middle" font-size="${on&&hl?3.6:3}" font-weight="800" fill="${ink}" style="font-family:Inter,system-ui,sans-serif">${l}</text></g>`});
+  const lab=side==='def'?'Defense (red) faces the offense':side==='off'?'Offense (gold) with the defense in red':'Special teams on a kick';
+  return`<svg viewBox="0 0 100 74" role="img" aria-label="${lab}, highlighting the ${hl?FPOS.find(p=>p.id===hl).name:'whole formation'}">${g}</svg>`;
+}
+function fbPosView(){
+  const tab=S.fbPosTab||'off',L=FPOS.filter(p=>p.side===tab);
+  return`<div class="navbar"><button class="back" data-act="exit">${ICON.chev}Done</button><span class="mid">Positions and roles</span><span style="min-width:64px"></span></div>
+  <div class="largehead"><h1>Positions and roles</h1><p class="mute">Who plays where, and what each player does. The glowing player on the field is the one you are reading about.</p></div>
+  <div class="seg">${Object.entries(FP_SIDE).map(([k,v])=>`<button class="${tab===k?'on':''}" data-act="fbpostab" data-v="${k}">${v[0]}</button>`).join('')}</div>
+  <section class="card"><h3>${FP_SIDE[tab][0]}</h3><p>${FP_SIDE[tab][1]}</p>${fpField(tab,'')}</section>
+  ${L.map((p,i)=>`<section class="card lesson"><div class="sect" style="padding:0">${i+1} of ${L.length}</div><h3>${esc(p.name)}</h3><p>${esc(p.role)}</p>${fpField(tab,p.id)}</section>`).join('')}
+  <div class="row"><button class="btn" data-act="fbstart" data-v="fpos">Quiz me on positions</button></div>`;
+}
+function pickFpos(n){
+  const inf=nflInfo(nflSess());
+  return weightedPick(FPOS,p=>rw('p:'+p.id,LV_W[inf.level['p:'+p.id]||'n']),Math.min(n,FPOS.length)).map(p=>{
+    const same=FPOS.filter(o=>o.side===p.side&&o.id!==p.id),other=FPOS.filter(o=>o.side!==p.side);
+    const opts=shuffle([p.name,...shuffle(same).slice(0,3).map(o=>o.name),...shuffle(other)].filter((x,i,a)=>a.indexOf(x)===i).slice(0,4));
+    if(!opts.includes(p.name))opts[0]=p.name;
+    return{k:'p:'+p.id,c:'pos',prompt:`Which ${FP_SIDE[p.side][0].toLowerCase()} player ${p.ask}?`,opts:shuffle(opts),ans:p.name,why:`The ${p.name.toLowerCase()}: ${p.role}`};
+  });
+}
 const FB_CHEERS=['Touchdown!','First down!','Great catch!','Nice throw!','Hut hut hike!','Big play!'];
 const NFL_DAILY=3;
 const fbDay=()=>dayKey(Date.now());
@@ -2216,7 +2421,7 @@ function nflInfo(list){
   const teamsM=TEAMS.filter(t=>mastered.has(t.id));
   const divsDone=DIVS.filter(d=>teamsIn(d).every(t=>mastered.has(t.id)));
   const confsDone=['AFC','NFC'].filter(c=>TEAMS.filter(t=>t.conf===c).every(t=>mastered.has(t.id)));
-  const rulesM=RULES.filter(r=>mastered.has('r:'+r.id));
+  const rulesM=RULES.concat(RULES2).filter(r=>mastered.has('r:'+r.id));
   const all=teamsM.length===TEAMS.length;
   const bonus=divsDone.length*10+confsDone.length*25+(all?50:0)+Math.floor(rulesM.length/8)*5;
   return{att,mastered,level,teamsM,divsDone,confsDone,rulesM,all,bonus};
@@ -2290,7 +2495,7 @@ function pickTeamQs(n){
 }
 function pickRules(n){
   const inf=nflInfo(nflSess());
-  return weightedPick(RULES,r=>rw('r:'+r.id,LV_W[inf.level['r:'+r.id]||'n']),n).map(r=>({k:'r:'+r.id,c:'rules',prompt:r.q,opts:r.opts.length===4?shuffle(r.opts):r.opts,ans:r.a,why:r.why}));
+  return weightedPick(rulePool(),r=>rw('r:'+r.id,LV_W[inf.level['r:'+r.id]||'n']),n).map(r=>({k:'r:'+r.id,c:'rules',prompt:r.q,opts:r.opts.length===4?shuffle(r.opts):r.opts,ans:r.a,why:r.why}));
 }
 let nq=null,fd=null,fbres=null;
 function startQuiz(game,reviewKeys){
@@ -2298,7 +2503,7 @@ function startQuiz(game,reviewKeys){
   REVSET=reviewKeys?new Set(reviewKeys):null;
   if(SOC_GAMES[game]){qs=pickSoc(game,10);sport='soc'}
   else if(GEO_GAMES[game]){qs=pickGeo(game);sport='geo'}
-  else qs=game==='rules'?pickRules(8):pickTeamQs(10);
+  else qs=game==='rules'?pickRules(8):game==='fpos'?pickFpos(10):pickTeamQs(10);
   REVSET=null;
   S.from=sport==='nfl'?'fb':sport;
   nq={game,sport,qs,review:!!reviewKeys,i:0,t0:Date.now(),st:qs.map(()=>({tries:0,wrong:[],done:false,ok:false,h:false,cheer:''}))};
@@ -2466,7 +2671,13 @@ function revAll(){
       sk.clean.forEach(k=>{if(ok(k))(ev.get(k)||ev.set(k,[]).get(k)).push({day,clean:true})});
     });
     const due=[],all=new Map();
-    ev.forEach((es,k)=>{const st=revRun(es);if(st){all.set(k,st.stage);if(st.stage<3&&st.due<=today)due.push({k,due:st.due})}});
+    ev.forEach((es,k)=>{
+      const st=revRun(es);
+      if(st){all.set(k,st.stage);if(st.stage<3){if(st.due<=today)due.push({k,due:st.due});return}}
+      /* refresher: something she has gotten right twice or more in a row comes back after 2 weeks, then 1 month, then 3 months */
+      let n=0;for(let j=es.length-1;j>=0&&es[j].clean;j--)n++;
+      if(n>=2){const d2=keyAdd(es[es.length-1].day,FRESH_GAP[Math.min(n-2,2)]);if(d2<=today)due.push({k,due:d2,fresh:true})}
+    });
     due.sort((a,b)=>a.due<b.due?-1:a.due>b.due?1:0);
     out[dom]={due,all};
   };
@@ -2493,7 +2704,8 @@ function revLabel(dom,k){
     }
     if(dom==='soc'){const q=SOCQ.find(x=>'s:'+x.id===k);return q?q.q.slice(0,40):k}
     if(dom==='nfl'){
-      if(k.startsWith('r:')){const r=RULES.find(x=>'r:'+x.id===k);return r?r.q.slice(0,40):k}
+      if(k.startsWith('p:')){const p=FPOS.find(x=>'p:'+x.id===k);return p?p.name:k}
+      if(k.startsWith('r:')){const r=RULES.concat(RULES2).find(x=>'r:'+x.id===k);return r?r.q.slice(0,40):k}
       const tm=teamById(k);return tm?tm.nick:k;
     }
   }catch(e){}
@@ -2503,14 +2715,14 @@ function reviewCard(dom){
   const d=revAll()[dom];if(!d||!d.due.length)return'';
   const n=d.due.length,names=d.due.slice(0,6).map(x=>revLabel(dom,x.k));
   return`<section class="card revcard"><div class="row between"><h3>Review time</h3><span class="pill">${n} to review</span></div>
-  <p class="mute">These were tricky before. A quick review today helps them stick: ${esc(names.join(', '))}${n>6?' and more':''}.</p>
+  <p class="mute">${d.due.every(x=>x.fresh)?'She knows these. A quick refresher keeps them fresh:':'These were tricky before. A quick review today helps them stick:'} ${esc(names.join(', '))}${n>6?' and more':''}.</p>
   <div class="row"><button class="btn" data-act="revstart" data-v="${dom}">Start review</button></div>${starTag('rev:'+dom)}</section>`;
 }
 function homeReview(){
   const r=revAll(),L=Object.keys(REV_NAMES).filter(k=>r[k]&&r[k].due.length&&((k!=='soc'&&k!=='nfl')||fbOn()));
   if(!L.length)return'';
   return`<section class="card revcard"><div class="row between"><h3>Review time</h3><span class="pill">${L.reduce((n,k)=>n+r[k].due.length,0)} to review</span></div>
-  <p class="mute">Tricky things come back after 1 day, 3 days and 7 days so they stick. Pick one to review.</p>
+  <p class="mute">Tricky things come back after 1 day, 3 days and 7 days so they stick, and things she has mastered come back after 2 weeks, 1 month and 3 months to stay fresh. Pick one to review.</p>
   <div class="row">${L.map(k=>`<button class="btn tint" data-act="revstart" data-v="${k}">${REV_NAMES[k]} (${r[k].due.length})</button>`).join('')}</div></section>`;
 }
 let REVSET=null;
@@ -2523,7 +2735,7 @@ function startReview(dom){
   else if(dom==='math')start('guided',null,{types:keys});
   else{
     const cnt=p=>keys.filter(k=>k[0]===p).length;
-    const game=dom==='geo'?(cnt('f')>=cnt('g')&&cnt('f')>=cnt('a')?'gfl':cnt('a')>cnt('g')?'gab':'gcap'):dom==='soc'?'sall':(cnt('r')>keys.length/2?'rules':'quiz');
+    const game=dom==='geo'?(cnt('f')>=cnt('g')&&cnt('f')>=cnt('a')?'gfl':cnt('a')>cnt('g')?'gab':'gcap'):dom==='soc'?'sall':(cnt('p')>keys.length/2?'fpos':cnt('r')>keys.length/2?'rules':'quiz');
     startQuiz(game,keys);
   }
 }
@@ -2697,14 +2909,16 @@ function mathView(){
     return`<button class="skill" data-act="skill" data-v="${k}"><b>${esc(TYPES[k].label)}</b><span class="track2"><span class="fill ${p!==null&&p<70?'low':''}" style="width:${p||0}%"></span></span><small>${p===null?'Not tried yet':p+'% right'} · Level ${(lvs[k]==null?1:lvs[k])+1}</small>${starTag('sk:'+k)}</button>`};
   return nav('Math')+`${subjBanner('math','Math','Pick one skill to practice, or play a mix.')}
   ${reviewCard('math')}
+  <section class="modes topexam">${examTop('start','exam','Practice Exam',`${Number(S.settings.examLen)||12} questions, no hints${timerOn()?`, ${fmtT(EXAM_SECS)} each`:''}. O.W.L. day!`,'Show what you know. Exam prizes are won here.','exam')}</section>
   <div class="sect">Practice one skill</div>
   ${SKILL_SECTIONS.map(([t,ks])=>`<div class="sect" style="padding-top:0;color:var(--accent)">${t}</div><section class="skills">${ks.map(skill).join('')}</section>`).join('')}
+  ${lvCard('math')}${mathOpen()?`<div class="sect" style="padding-top:0;color:var(--accent)">Level 2: Grade 4 skills</div><section class="skills">${G4TYPES.map(skill).join('')}</section>`:''}
   <div class="sect">Mixed practice</div>
   <section class="card"><h3>What should the mix include?</h3><div class="chips">${chips}</div><p class="mute">Smart Practice, Guided Practice and the Practice Exam use these topics. Turn on Multiplication and Division to practice for the times-facts test.</p></section>
   <section class="modes">
     ${m('smart','rocket','Smart Practice','10 questions picked just for you. Hints help.',true)}
     ${m('guided','ball','Guided Practice','10 questions with hints and a second try.')}
-    ${m('exam','trophy','Practice Exam',`${Number(S.settings.examLen)||12} questions, no hints${timerOn()?`, ${fmtT(EXAM_SECS)} each`:''}. O.W.L. day!`)}
+
   </section>
   <div class="sect">Your math bracelet</div>
   <section class="card">${braceletHtml(badges(stats()))}</section>
@@ -2731,6 +2945,8 @@ function spellView(){
     <div class="legend"><span><i style="background:var(--line)"></i>New</span><span><i style="background:var(--warn)"></i>Tricky</span><span><i style="background:var(--gold)"></i>Learning</span><span><i style="background:var(--good)"></i>Mastered</span></div></section>
   <div class="sect">Practice these words</div>
   <section class="modes">${Object.entries(SP_GAMES).map(([k,g])=>game(k,g)).join('')}</section>
+  ${(()=>{const pw=words.filter(w=>picSp(w));return pw.length?`<section class="card"><h3>Picture words</h3><p class="mute">A picture can help a word stick. Tap one to hear it.</p><div class="picgrid">${pw.map(w=>`<button class="pictile" data-act="sayword" data-v="${esc(w)}">${picBox(picSp(w),'sm')}<b>${esc(w)}</b></button>`).join('')}</div></section>`:''})()}
+  ${lvCard('spell')}
   <p class="mute" style="padding-inline:6px">A word is mastered after two clean tries in a row. Hints and second tries count as learning, not mastered.</p>
   <div class="sect">Your spelling bracelet</div>
   <section class="card">${braceletHtml(spBadges())}</section>
@@ -2749,7 +2965,7 @@ function answerArea(q,st,exam,val,locked){
   const dis=(exam?locked:st.done)?'disabled':'';
   return`<div class="row"><input class="ans" id="ans" type="text" inputmode="numeric" autocomplete="off" aria-label="Your answer" value="${esc(val)}" ${dis}></div>`;
 }
-const qLabel=q=>wordish(q)?`${q.a} ${opSym(q.op)} ${q.b} = ${q.ans}`:q.text.replace('?',q.ans);
+const qLabel=q=>wordish(q)&&q.op!=='g4'?`${q.a} ${opSym(q.op)} ${q.b} = ${q.ans}`:q.text.replace('?',q.ans);
 function qHtml(q,exam){
   if(!exam&&!wordish(q)&&!missish(q)&&q.op!=='÷')return`<div class="stack" role="img" aria-label="${esc(q.text)}"><div>${pv(q.a)}</div><div><span>${opSym(q.op)}</span><span>${pv(q.b)}</span></div></div><p class="mute num">${esc(q.text)}</p>`;
   return`<p class="qtext ${wordish(q)?'word':''}">${esc(q.text)}</p>`;
@@ -2930,7 +3146,7 @@ function spRunView(){
   const showBtns=!it.done&&btns;
   const next=test?`<button class="btn" data-act="spnext">${last?'Turn in test':'Next word'}</button>`:it.done?`<button class="btn" data-act="spnext">${last?'See my results':'Next word'}</button>`:'';
   const head=`<div class="row between"><span class="pill">Word ${r.i+1} of ${N}</span>${test?'':`<span class="score pill plain">Right <span class="num">${okN}</span></span>`}</div>${dotsHtml(r.i,N,i=>r.items[i].done?(r.items[i].ok?'d':'x'):'')}${r.game==='test'||r.game==='quiz'?'':comboChip(r.items.slice(0,r.i+(it.done?1:0)).map(x=>x.ok))}${raceTrack(r,f)}`;
-  return top+`<section class="card">${head}${body}<div class="row between"><div class="row">${test?'':showBtns?btns:''}</div>${next}</div></section>`;
+  return top+`<section class="card">${head}${test?'':picBox(picSp(it.w),'big')}${body}<div class="row between"><div class="row">${test?'':showBtns?btns:''}</div>${next}</div></section>`;
 }
 function spResultsView(){
   const s=sp.result,p=pct(s),test=sp.game==='test';
@@ -2969,7 +3185,9 @@ function fbView(){
     <div class="perks">${perks.map(([a,b,d])=>`<div class="perk ${d?'done':''}"><b>${a}${d?' ✓':''}</b><span>${b}</span></div>`).join('')}</div></section>
   <div class="sect">Play</div>
   <section class="modes">${Object.entries(FB_GAMES).map(([k,x])=>g(k,x)).join('')}
+    <button class="mode" data-act="fbposnav"><span class="ic">${ICON.football}</span><span><h3>Positions and Roles</h3><span class="d">Who plays where, with field diagrams. No score.</span></span>${ICON.next}</button>
     <button class="mode" data-act="fbstudy"><span class="ic">${ICON.cards}</span><span><h3>Meet the Teams</h3><span class="d">Flip through the team cards. No score, just learning.</span></span>${ICON.next}</button></section>
+  ${lvCard('fb')}
   <div class="sect">Your card collection</div>
   <section class="card"><p class="mute">Master a team (right twice in a row with no help) to win its card. Gold dots are teams you are learning.</p>
   ${DIVS.map(d=>`<div class="row between"><b>${d}</b>${dprog(d,inf)}</div><div class="tcards">${teamsIn(d).map(t=>{const lv=inf.level[t.id],got=inf.mastered.has(t.id);
@@ -3174,6 +3392,11 @@ function fieldSvg(o){
 const KP='#E3A21A',OPP='#B8283A';
 const D_FIELD=fieldSvg({alt:'A soccer field with its lines',txt:[[50,11.5,'goal area',3.4],[50,24.5,'penalty area',3.4],[84,68,'halfway line',3.4],[50,86,'center circle',3.4],[50,122,'penalty area',3.4]]});
 const D_FORM1=fieldSvg({alt:'The 1-2-3-1 formation',pl:[[50,126,'GK',KP],[32,104,'LB'],[68,104,'RB'],[20,84,'LM'],[50,86,'CM'],[80,84,'RM'],[50,52,'ST']],txt:[[50,16,'Attack this way',3.6]]});
+const roleFm=(alt,on,txt)=>fieldSvg({alt,pl:[[50,126,'GK'],[32,104,'LB'],[68,104,'RB'],[20,84,'LM'],[50,86,'CM'],[80,84,'RM'],[50,52,'ST']].map(p=>on.includes(p[2])?[p[0],p[1],p[2],KP]:[p[0],p[1],p[2],'#5B6A8A']),txt:[[50,16,txt,3.6]]});
+const D_ROLE_GK=roleFm('The goalkeeper, at the back',['GK'],'Goalkeeper: guards the goal');
+const D_ROLE_DEF=roleFm('The defenders, near their own goal',['LB','RB'],'Defenders: protect the goal');
+const D_ROLE_MID=roleFm('The midfielders, across the middle',['LM','CM','RM'],'Midfielders: connect defense and attack');
+const D_ROLE_FWD=roleFm('The forward, closest to the other goal',['ST'],'Forward: scores goals');
 const D_FORM2=fieldSvg({alt:'The 1-3-2-1 formation',pl:[[50,126,'GK',KP],[22,104,'LB'],[50,108,'CB'],[78,104,'RB'],[34,84,'CM'],[66,84,'CM'],[50,52,'ST']],txt:[[50,16,'Attack this way',3.6]]});
 const D_TRI=fieldSvg({alt:'Three teammates making a triangle',lines:[[50,98,26,78],[50,98,74,78],[26,78,74,78]],pl:[[50,98,'1'],[26,78,'2'],[74,78,'3']],ball:[50,91.5],txt:[[50,16,'Triangles give easy passes',3.6]]});
 const D_BUNCH=fieldSvg({alt:'Players bunched up around the ball',pl:[[42,66,'1'],[56,64,'2'],[48,76,'3'],[60,74,'4'],[38,76,'5'],[70,40,'',OPP],[30,44,'',OPP],[50,30,'',OPP]],ball:[50,70],txt:[[50,16,'Bunched up: not good',3.6]]});
@@ -3197,10 +3420,10 @@ const SOC_LESSONS={
   pos:[
     {h:'Formations',b:'A formation is a number code from back to front. The goalkeeper is the 1. A 1-2-3-1 means 1 goalkeeper, 2 defenders, 3 midfielders and 1 forward. That adds up to 7 players.',svg:D_FORM1},
     {h:'Another formation',b:'A 1-3-2-1 has 1 goalkeeper, 3 defenders, 2 midfielders and 1 forward. Teams choose the shape that fits their players. Both formations are common at your age.',svg:D_FORM2},
-    {h:'Goalkeeper (GK)',b:'The last line of defense. The goalkeeper stops shots, can use hands in the penalty area, wears a different color, and starts the attack with a throw, roll or pass.'},
-    {h:'Defenders (LB, RB, CB)',b:'Defenders protect the goal. Fullbacks play on the left and right sides (LB and RB). Center backs (CB) guard the middle. They win the ball and pass it forward.'},
-    {h:'Midfielders (LM, CM, RM)',b:'Midfielders connect the defense and the attack, so they do the most running. Wide midfielders, also called wingers, use the sides of the field. Center midfielders control the middle.'},
-    {h:'Forward (ST)',b:'The forward, or striker, plays closest to the other goal and tries to score. Strikers also pressure the other team\'s defenders when they have the ball.'},
+    {h:'Goalkeeper (GK)',b:'The last line of defense. The goalkeeper stops shots, can use hands in the penalty area, wears a different color, and starts the attack with a throw, roll or pass.',svg:D_ROLE_GK},
+    {h:'Defenders (LB, RB, CB)',b:'Defenders protect the goal. Fullbacks play on the left and right sides (LB and RB). Center backs (CB) guard the middle. They win the ball and pass it forward.',svg:D_ROLE_DEF},
+    {h:'Midfielders (LM, CM, RM)',b:'Midfielders connect the defense and the attack, so they do the most running. Wide midfielders, also called wingers, use the sides of the field. Center midfielders control the middle.',svg:D_ROLE_MID},
+    {h:'Forward (ST)',b:'The forward, or striker, plays closest to the other goal and tries to score. Strikers also pressure the other team\'s defenders when they have the ball.',svg:D_ROLE_FWD},
     {h:'Everyone attacks, everyone defends',b:'When your team wins the ball, everyone helps attack. When you lose it, everyone helps defend. The captain wears an armband and talks to the referee for the team.'}
   ],
   space:[
@@ -3422,6 +3645,7 @@ function geoView(){
   const dot=id=>{const l=inf.level[id];return!l||l==='n'?'':l};
   return nav('Geography')+`${subjBanner('geo','Geography','All 50 states and their capitals. Master a state by getting it right twice in a row with no help.')}
   ${reviewCard('geo')}
+  <section class="modes topexam">${examTop('fbstart','gtest',GEO_GAMES.gtest.name,GEO_GAMES.gtest.d,'The state test. Show what you know!','geo:gtest')}</section>
   <section class="card"><div class="row between"><h3>Florida spotlight</h3><span class="pill">${gi.fl.length} of ${FLQ.length} facts</span></div>
     <p class="mute">We live in Florida, so let's know it best.</p>
     <div class="dl">${FLFACTS.map(([a,b])=>`<div><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('')}</div>
@@ -3429,7 +3653,7 @@ function geoView(){
   <div class="sect">Learn</div>
   <section class="modes"><button class="mode" data-act="geostudy"><span class="ic">${ICON.cards}</span><span><h3>State Flash Cards</h3><span class="d">Flip through all 50 states by region. No score.</span></span>${ICON.next}</button></section>
   <div class="sect">Play</div>
-  <section class="modes">${Object.entries(GEO_GAMES).filter(([k])=>k!=='gfl').map(([k,x])=>gameBtn(k,x)).join('')}</section>
+  <section class="modes">${Object.entries(GEO_GAMES).filter(([k])=>k!=='gfl'&&k!=='gtest').map(([k,x])=>gameBtn(k,x)).join('')}</section>
   ${mapCard(inf,gi)}
   <div class="sect">Your state passport</div>
   <section class="card"><div class="row between"><span class="mute">Gold means mastered.</span><span class="pill">${gi.st.length} of 50 states</span></div>
@@ -3511,6 +3735,17 @@ const ES_RAW=[
 const ES_LISTS=ES_RAW.map(r=>({id:r[0],name:r[1],note:r[2],words:r[3].map(a=>({es:a[0],en:a[1],e:a[2],list:r[0]}))}));
 const ES_ALL=ES_LISTS.flatMap(l=>l.words);
 const ES_BY={};ES_ALL.forEach(w=>{ES_BY[w.es]=w});
+const ES_L1=ES_ALL.slice();
+const ES_RAW2=[
+['ropa','La ropa','Clothes',[['camisa','shirt','👕'],['pantalones','pants','👖'],['zapatos','shoes','👟'],['calcetines','socks','🧦'],['sombrero','hat','👒'],['chaqueta','jacket','🧥'],['vestido','dress','👗'],['falda','skirt','👚'],['gorra','cap','🧢'],['abrigo','coat','🧥']]],
+['frutas','Frutas y verduras','Fruits and vegetables',[['zanahoria','carrot','🥕'],['tomate','tomato','🍅'],['papa','potato','🥔'],['lechuga','lettuce','🥬'],['cebolla','onion','🧅'],['maíz','corn','🌽'],['limón','lemon','🍋'],['piña','pineapple','🍍'],['durazno','peach','🍑'],['cereza','cherry','🍒']]],
+['naturaleza','La naturaleza','Nature',[['árbol','tree','🌳'],['flor','flower','🌸'],['hoja','leaf','🍃'],['hierba','grass','🌱'],['piedra','rock','🪨'],['isla','island','🏝️'],['desierto','desert','🏜️'],['volcán','volcano','🌋'],['cielo','sky','🌤️'],['lago','lake','🏞️']]],
+['ciudad','En la ciudad','Around town',[['calle','street','🛣️'],['banco','bank','🏦'],['mercado','market','🛒'],['iglesia','church','⛪'],['puente','bridge','🌉'],['edificio','building','🏢'],['plaza','town square','⛲'],['cine','movie theater','🎬'],['zoológico','zoo','🦓'],['aeropuerto','airport','🛫']]],
+['verbos2','Más verbos','More action words',[['abrir','to open','📂'],['cerrar','to close','🚪'],['vivir','to live','🏠'],['trabajar','to work','💼'],['comprar','to buy','🛍️'],['cocinar','to cook','🍳'],['nadar','to swim','🏊'],['pintar','to paint','🎨'],['estudiar','to study','📚'],['buscar','to look for','🔍']]],
+['preguntas','Preguntas','Question words',[['¿qué?','what?','❓'],['¿quién?','who?','🧑'],['¿dónde?','where?','📍'],['¿cuándo?','when?','🕒'],['¿por qué?','why?','🤔'],['¿cómo?','how?','❔'],['¿cuánto?','how much?','🔢'],['¿cuál?','which one?','👆']]]
+];
+const ES_L2=ES_RAW2.map(r=>({id:r[0],name:'Nivel 2: '+r[1],note:r[2],words:r[3].map(a=>({es:a[0],en:a[1],e:a[2],list:r[0]}))}));
+ES_L2.forEach(l=>l.words.forEach(w=>{ES_BY[w.es]=w}));
 const ES_CHEERS=['¡Muy bien!','¡Excelente!','¡Fantástico!','¡Perfecto!','¡Genial!','¡Bravo!','¡Qué bien!'];
 const ES_GAMES={
   quiz:{name:'Examen de español',d:'12 questions, no hints. The biggest star prize.',ic:'trophy',lead:1},
@@ -3750,6 +3985,7 @@ function esView(){
     <div class="row"><button class="btn tint" data-act="esstudy">Study with picture cards</button></div></section>
   <div class="sect">Practice these words</div>
   <section class="modes">${Object.entries(ES_GAMES).map(([k,g])=>game(k,g)).join('')}</section>
+  ${lvCard('es')}
   <div class="sect">Tu pulsera de español</div>
   <section class="card">${braceletHtml(esBadges())}</section>
   <p class="mute" style="padding-inline:6px">A word is mastered after two clean tries in a row. Hints and second tries count as learning, not mastered.</p>
@@ -4990,6 +5226,7 @@ function settingsTab(){
 /* ---------- render + events ---------- */
 let lastView=null;
 function buildView(){
+  applyLevels();
   let h;
   switch(S.view){
     case'run':h=runView();break;
@@ -5007,6 +5244,7 @@ function buildView(){
     case'geostudy':h=geoStudyView();break;
     case'fb':h=fbView();break;
     case'fbstudy':h=fbStudyView();break;
+    case'fbpos':h=fbPosView();break;
     case'nqrun':h=nqRunView();break;
     case'fdrun':h=fdRunView();break;
     case'fbres':h=fbResView();break;
@@ -5234,6 +5472,8 @@ function act(a,v,d){
     case'georeg':S.geoReg=v;render();break;
     case'geoflip':{const o=S.geoOpen||(S.geoOpen=new Set());if(o.has(v))o.delete(v);else{o.add(v);say(STATES.find(s=>s.ab===v).cap)}render();break}
     case'fbstudy':S.from='fb';S.view='fbstudy';render();break;
+    case'fbposnav':S.from='fb';S.view='fbpos';render();break;
+    case'fbpostab':S.fbPosTab=v;render();break;
     case'fbdiv':S.fbDiv=v;render();break;
     case'fbflip':{const o=S.fbOpen||(S.fbOpen=new Set());if(o.has(v))o.delete(v);else{o.add(v);say(teamById(v).name)}render();break}
     case'nqpick':nqPick(Number(v));render();break;

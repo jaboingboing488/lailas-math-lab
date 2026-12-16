@@ -28,3 +28,4 @@ Status: **Live** = released and checked in a test browser with the database bloc
 | 2026-12-11 | Christmas tree can be put back after it is put away (drawer and My tree tab) | Live |
 | 2026-12-11 | Word Hunt hides words in all eight directions, backward too, with lookalike filler letters | Live |
 | 2026-12-13 | Games from the other lab added: Capitals Test, Write the Capital, Write the State, Find the State (map), Which Region, Elige el español | Live |
+| 2026-12-15 | Updates from the other lab: levels and refreshers, test first on Math and Geography, picture words in spelling, football positions with diagrams, soccer role diagrams | Live |

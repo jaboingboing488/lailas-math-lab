@@ -12,6 +12,8 @@ No names, accounts or security details here: those go in the owner's private rec
 | 2026-12-07 | Make sure practice done on a device that was not signed in has uploaded | Check the nightly backup against what she did; do not clear that device's browser data first |
 | 2026-12-08 | Ask her to check: moved things stay in sight, the tree has its star, the bigger sofa and armchair, the wider room | Only checked with test copies |
 | 2026-12-11 | Ask her to check: a removed tree can be put back (My tree tab or Furniture drawer) | Only checked with test copies |
+| 2026-12-15 | Ask her to try: Positions and Roles in Sports Club, the picture words in Spelling, and the new Level 2 cards (they say Locked until she has passed enough on the tests) | Only checked with test copies |
+| 2026-12-15 | Look at Review time after the first day: mastered things she has not practiced for two weeks now come back as refreshers, so the first list may be long | Planned, built |
 | 2026-12-26 | Check that Owl Post starts and the tree and presents come down on January 1 | Planned, built |
 
 ## Coming up
